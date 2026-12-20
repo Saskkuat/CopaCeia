@@ -36,7 +36,7 @@ else if (stage>=0)
  <div class="laureados" aria-live="polite">
  @foreach(var nome in nomes){
  <div class="winner">
- @if(palco.Fotos?.TryGetValue(nome,out var foto)==true){<img src="@foto" alt="" />}
+ @if(ExibirRetrato(slide.Names) && palco.Fotos?.TryGetValue(nome,out var foto)==true){<img src="@foto" alt="Foto de @nome" />}
  <h2>@nome</h2></div>
  }
  @if(nomes.Length==0){<h2>Sem votos</h2>}
@@ -75,6 +75,25 @@ else {
  }
  </details>
  <details><summary>Fotos da premiação</summary>
+ <p>Escolha um nome para enviar ou trocar a foto. O mesmo retrato pode aparecer nas categorias e nas homenagens.</p>
+ @foreach(var grupo in new[]{e.Memoria,e.Criancas}){
+ @if(grupo.Length>0){
+ <h3>@(grupo==e.Memoria?"Em memória":"Crianças")</h3>
+ @if(grupo==e.Memoria){
+ <label class="opcao"><input type="checkbox" @bind="fotoMemoria" @bind:after="GuardarFotos" /> Exibir fotos na homenagem</label>
+ }else{
+ <label class="opcao"><input type="checkbox" @bind="fotoCriancas" @bind:after="GuardarFotos" /> Exibir fotos das crianças</label>
+ }
+ <div class="retratos">
+ @foreach(var nome in grupo){
+ <button class="light" disabled="@busy" @onclick="()=>pessoa=nome">
+ @if(e.Fotos?.TryGetValue(nome,out var imagem)==true){<img src="@imagem" alt="" />}else{<span>＋</span>}
+ @nome</button>
+ }
+ </div>
+ }
+ }
+ <p>As opções de exibição ficam salvas neste navegador. As fotos ficam no painel do administrador.</p>
  <label>Pessoa<select @bind="pessoa"><option value="">Escolha um nome</option>
  @foreach(var n in Pessoas){<option>@n</option>}
  </select></label>
@@ -84,6 +103,7 @@ else {
  <button disabled="@busy" class="back" @onclick='()=>Gerir("foto",pessoa)'>Remover foto</button>
  }
  <label>Enviar retrato<input @key="pessoa" type="file" accept="image/jpeg,image/png,image/webp" @ref="arquivo" disabled="@busy" @onchange="Foto" /></label>
+ <p role="status">@msg</p>
  }
  </details>
  <details><summary>Histórico da Copa</summary>

@@ -20,7 +20,10 @@ jobs:
       - run: |
           cd dist/wwwroot
           sed -i 's|<base href="/">|<base href="/CopaCeia/">|' index.html
-          rm -f index.html.br index.html.gz
+          sed -i "s/BUILD_ID/$GITHUB_SHA/g" index.html leve.html
+          rm -f index.html.br index.html.gz leve.html.br leve.html.gz
+          test -s _framework/blazor.webassembly.js
+          test -s leve.js
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist/wwwroot

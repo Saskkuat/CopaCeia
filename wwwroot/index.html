@@ -1,6 +1,44 @@
 <!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><base href="/">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Copa da Ceia</title><link rel="stylesheet" href="site.css"></head>
-<body><div id="app">Preparando a ceia…</div>
-<script src="ceia.js"></script><script src="_framework/blazor.webassembly.js"></script></body></html>
+<title>Copa da Ceia</title><link rel="stylesheet" href="site.css?v=BUILD_ID"></head>
+<body><div id="app"><main id="inicio">
+<header>✦ Copa da Ceia ✦</header>
+<p id="estado" role="status">Preparando a ceia…</p>
+<div class="carga"></div>
+<a class="alternativa" href="leve.html" id="leve">Abrir votação leve</a>
+<p>Para votar sem esperar pelo painel completo.</p>
+<button class="back" onclick="location.reload()">Tentar novamente</button>
+</main></div>
+<script>
+(function(){
+ const hash=location.hash;
+ const link=document.getElementById('leve');
+ link.href='leve.html'+hash;
+ const mobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
+ const permitirLeve=mobile && !new URLSearchParams(location.search).has("painel");
+ if(mobile && hash.indexOf('#voto=')===0){ location.replace(link.href);return; }
+ function aviso(texto){
+   const estado=document.getElementById('estado');
+   if(estado)estado.textContent=texto;
+ }
+ const espera=setTimeout(()=>{
+   if(permitirLeve && document.getElementById('inicio'))location.replace(link.href);
+   else aviso('O painel ainda está carregando. Você já pode votar na versão leve.');
+ },15000);
+ function falha(){
+   clearTimeout(espera);
+   if(permitirLeve && document.getElementById('inicio')){location.replace(link.href);return;}
+   aviso('O painel não carregou. Use a votação leve ou tente novamente.');
+ }
+ window.addEventListener("unhandledrejection",falha);
+ window.addEventListener("error",falha);
+ if(typeof WebAssembly==='undefined'){falha();return;}
+ function carregar(url,proximo){
+   const js=document.createElement('script');
+   js.src=url;js.onload=proximo;js.onerror=falha;
+   document.head.appendChild(js);
+ }
+ carregar('ceia.js?v=BUILD_ID',()=>carregar('_framework/blazor.webassembly.js?v=BUILD_ID',()=>{}));
+})();
+</script></body></html>

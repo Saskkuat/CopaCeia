@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Copa da Ceia · Votação leve</title><link rel="stylesheet" href="site.css?v=BUILD_ID">
+<style>[hidden]{display:none!important}a{color:#ffdc89}#campos{border:none;padding:0;box-shadow:none}</style></head>
+<body><header>✦ Copa da Ceia ✦</header>
+<main>
+<form id="login"><section>
+<label>Seu token de acesso<input id="codigo" type="password" required></label>
+<button id="entrar">Entrar na votação</button></section></form>
+<div id="painel" hidden>
+<p id="fim"></p>
+<details id="parciais" hidden><summary>Parciais</summary><div id="linhas"></div></details>
+<form id="cedula">
+<div class="andamento"><span id="contagem"></span><span>Tempo restante <strong id="tempo" role="timer"></strong></span><progress id="barra" aria-label="Categorias preenchidas"></progress></div>
+<fieldset><fieldset id="campos"></fieldset>
+<div class="lenda">🏆 Lenda da Ceia<p>Quem vencer mais categorias leva o troféu.</p></div>
+<p id="pendentes"></p><button id="salvar" disabled>Salvar voto</button></fieldset>
+</form>
+<button class="back" id="sair">Sair</button>
+</div>
+<p role="status" id="aviso">Carregando votação leve…</p>
+<a href="./?painel=1">Abrir painel completo</a>
+<dialog id="sucesso"><span>✓</span><h2>Voto salvo com sucesso!</h2>
+<p>Você pode alterar suas escolhas até o encerramento.</p>
+<form method="dialog"><button>Entendi</button></form></dialog>
+</main><script src="leve.js?v=BUILD_ID"></script></body></html>

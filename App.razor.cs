@@ -95,13 +95,27 @@ public partial class App : IDisposable
     string novo="", pessoa="";
     Guid? copiado;
     ElementReference arquivo;
+    bool fotoMemoria=true, fotoCriancas=true;
+    bool ExibirRetrato(string[]? grupo) => grupo==null ||
+        (grupo==palco!.Memoria ? fotoMemoria : fotoCriancas);
+    async Task GuardarFotos()
+    {
+        try { await JS.InvokeVoidAsync("localStorage.setItem","ceia.retratos",
+            (fotoMemoria?"1":"0")+(fotoCriancas?"1":"0")); }
+        catch(JSException){msg="As opções de exibição valem apenas nesta sessão.";}
+    }
     Eleitor[] Eleitores => e?.Eleitores ?? [];
     IEnumerable<string> Pessoas => e!.Nomes.Concat(e.Memoria).Concat(e.Criancas)
         .Concat(Eleitores.Select(x=>x.Nome)).Distinct().Order();
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if(!firstRender || Demo)return;
+        if(!firstRender)return;
+        try {
+            var op=await JS.InvokeAsync<string?>("localStorage.getItem","ceia.retratos");
+            if(op?.Length==2){fotoMemoria=op[0]=='1';fotoCriancas=op[1]=='1';}
+        }catch(JSException){}
+        if(Demo)return;
         string codigo;
         try { codigo=await JS.InvokeAsync<string>("convite"); }
         catch(JSException){return;}

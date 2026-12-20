@@ -17,11 +17,15 @@ async function retrato(input){
   const f=input.files[0];
   if(!f || !["image/jpeg","image/png","image/webp"].includes(f.type) || f.size>15*1024*1024)
     throw Error("Arquivo inválido");
-  const img=await createImageBitmap(f), lado=Math.min(img.width,img.height);
+  const img=new Image();
+  const url=URL.createObjectURL(f);
+  try {
+    await new Promise((ok,fail)=>{img.onload=ok;img.onerror=fail;img.src=url;});
+  } finally {URL.revokeObjectURL(url);}
+  const lado=Math.min(img.width,img.height);
   const c=document.createElement("canvas");
   c.height=c.width=420;
   c.getContext("2d").drawImage(img,(img.width-lado)/2,(img.height-lado)/2,lado,lado,0,0,420,420);
-  img.close();
   input.value="";
   for(let q=.84;q>.2;q-=.15){
     const url=c.toDataURL("image/jpeg",q);
@@ -31,7 +35,7 @@ async function retrato(input){
 }
 let audio;
 function drum(){
-  const ctx=audio??=new AudioContext();
+  const ctx=audio||(audio=new (typeof AudioContext==="function"?AudioContext:window.webkitAudioContext)());
   ctx.resume();
   const out=ctx.createDynamicsCompressor();
   out.connect(ctx.destination);

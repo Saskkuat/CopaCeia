@@ -61,3 +61,10 @@ dialog::backdrop{background:#001b18cc;backdrop-filter:blur(4px)}
 dialog>span{display:inline-block;background:#145345;color:#ffe6ad;border-radius:50%;width:62px;font:bold 36px/62px system-ui}
 dialog[open]{animation:reveal .35s ease-out}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important}}
+.opcao{display:flex;gap:10px;align-items:center;justify-content:center}
+.opcao input{margin:0;width:22px;height:22px;accent-color:#cc9e46}
+.retratos{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.retratos button{width:auto;min-width:85px;margin:0;overflow-wrap:anywhere}
+.retratos img,.retratos span{display:block;margin:0 auto 6px;border-radius:50%;width:56px;height:56px;border:2px solid #ffdc89;line-height:50px;font-size:26px}
+.alternativa{display:inline-block;padding:14px 22px;background:#b52a3d;color:white;text-decoration:none;font-weight:bold;border-radius:12px}
+.carga{margin:18px auto 32px;width:min(320px,85%);height:6px;border-radius:10px;background:linear-gradient(to right,#f5ce82 var(--blazor-load-percentage,0%),#ffffff30 0)}
