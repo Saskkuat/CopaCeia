@@ -33,8 +33,8 @@ function New-Setup([string]$Folder) {
         if ($count -notmatch '^[1-9][0-9]{0,3}$') { throw 'Quantidade invalida.' }
         foreach ($i in 1..([int]$count)) { New-Invitation "Eleitor $i" }
     }
-    $end = Read-Host 'Fim em Brasilia (Enter = 2026-12-24 23:00)'
-    if (!$end) { $end='2026-12-24 23:00' }
+    $end = Read-Host 'Fim em Brasilia (Enter = 2026-12-24 20:00)'
+    if (!$end) { $end='2026-12-24 20:00' }
     $end = [datetime]::ParseExact($end,'yyyy-MM-dd HH:mm',[cultureinfo]::InvariantCulture).ToString('yyyy-MM-dd HH:mm')
     $sha = [Security.Cryptography.SHA256]::Create()
     $rows = foreach ($p in $people) {
@@ -60,7 +60,7 @@ function Test-Copa {
     $sample = Import-Csv "$folder/eleitores.csv" -Delimiter ';' -Encoding UTF8 | Select-Object -First 1
     try {
         $reply = Invoke-RestMethod "$url/rest/v1/rpc/copa" -Method Post -Headers @{apikey=$key} -ContentType 'application/json' -Body (@{token=$sample.Token}|ConvertTo-Json) -TimeoutSec 15
-        return ($reply.admin -eq $false -and $reply.nomes.Count -gt 0)
+        return ($reply.versao -eq 2 -and $reply.admin -eq $false -and $reply.nomes.Count -gt 0)
     } catch { Write-Host $_.Exception.Message; return $false }
 }
 
@@ -112,7 +112,7 @@ if (!(Test-Path "$folder/instalar.sql")) {
 if (!(Test-Copa)) {
     Start-Process "https://supabase.com/dashboard/project/$ref/sql/new"
     Set-Clipboard -Value ([IO.File]::ReadAllText("$folder/instalar.sql",$utf8))
-    Write-Host 'Banco ainda nao validado. SQL copiado. Em um projeto vazio, cole no SQL Editor e clique Run apenas uma vez.'
+    Write-Host 'SQL copiado. Cole com Ctrl+V no SQL Editor do projeto, clique Run e aguarde Success antes de voltar aqui.'
     do {
         if ((Read-Host 'Enter para testar a conexao ou S para sair') -eq 's') { return }
     } until (Test-Copa)

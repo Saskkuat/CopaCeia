@@ -1,4 +1,4 @@
-﻿@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.AspNetCore.Components.Web
 @using Microsoft.JSInterop
 @using System.Net.Http.Json
 @inject HttpClient Http
@@ -47,6 +47,14 @@ else if (stage>=0)
 else {
  <h2>@(e.Admin?"Painel da ceia":"Sua cédula")</h2>
  <p>@(e.Aberto?"Até":"Encerrada em") @e.Fim.ToOffset(TimeSpan.FromHours(-3)).ToString("dd/MM/yyyy HH:mm") · Brasília</p>
+ @if(e.Admin && !Demo){
+ <details><summary>Alterar encerramento</summary>
+ <form @onsubmit="()=>Enviar(false,true)" @onsubmit:preventDefault>
+ <label>Data e hora de Brasília<input type="datetime-local" required @bind="fimLocal" disabled="@busy" /></label>
+ <p>Um horário passado encerra a votação. Um horário futuro permite votar novamente.</p>
+ <button disabled="@busy">Salvar prazo</button>
+ </form></details>
+ }
  @if(e.Show){<button @onclick="Start">🏆 Iniciar premiação</button>}
  @if(e.Mostrar){
  <details><summary>@(e.Aberto?"Parciais":"Resultado final")</summary>
@@ -92,22 +100,28 @@ else {
  void Ensaio(bool admin){
    string[] cats=["Desastre Natural","Modo Avião","Detetive da Família","Capa de Revista - Melhor Pijama","Prato de Ouro","Rei / Rainha dos Cacarecos","Tô Chegando","Wi-Fi da Ceia","Papagaio de Ouro","Melhor Risada","Campeão da Ceia"];
    string[] names=["Ana","Beto","Clara"];
-   e=new(admin,true,admin,true,DateTimeOffset.Parse("2026-12-24T23:00:00-03:00"),cats,names,["Vó Rosa"],["Duda","Leo"],new(),cats.Select((c,i)=>new Linha(c,names[i%3],4)).ToArray());
+   e=new(admin,true,admin,true,DateTimeOffset.Parse("2026-12-24T20:00:00-03:00"),cats,names,["Vó Rosa"],["Duda","Leo"],new(),cats.Select((c,i)=>new Linha(c,names[i%3],4)).ToArray());
  }
- async Task Enviar(bool save){
+ DateTime fimLocal;
+ async Task Enviar(bool save,bool editarFim=false){
    if(busy)return;
    if(Demo){msg="Ensaio concluído. Nenhum voto gravado.";return;}
    busy=true;msg="";
    try{
-     using var req=new HttpRequestMessage(HttpMethod.Post,Config["Url"]!.TrimEnd('/')+"/rest/v1/rpc/copa");
+     var rpc=editarFim?"definir_fim":"copa";
+     using var req=new HttpRequestMessage(HttpMethod.Post,Config["Url"]!.TrimEnd('/')+"/rest/v1/rpc/"+rpc);
      req.Headers.Add("apikey",Config["Key"]);
-     req.Content=JsonContent.Create(new {token=token.Trim(),escolha=save?e?.Votos:null});
+     req.Content=editarFim
+       ? JsonContent.Create(new {token=token.Trim(),prazo=new DateTimeOffset(DateTime.SpecifyKind(fimLocal,DateTimeKind.Unspecified),TimeSpan.FromHours(-3))})
+       : JsonContent.Create(new {token=token.Trim(),escolha=save?e?.Votos:null});
      using var res=await Http.SendAsync(req);
      res.EnsureSuccessStatusCode();
      e=await res.Content.ReadFromJsonAsync<Evento>();
      saved=e!.Votos.Count>0;
+     fimLocal=e.Fim.ToOffset(TimeSpan.FromHours(-3)).DateTime;
+     if(editarFim)msg="Prazo atualizado!";
      if(save)msg="Voto salvo!";
-   }catch{msg=save?"Não foi possível confirmar o voto. Confira o prazo e atualize.":"Confira o token e a conexão.";}
+   }catch{msg=editarFim?"Não foi possível confirmar o prazo. Atualize o painel.":save?"Não foi possível confirmar o voto. Confira o prazo e atualize.":"Confira o token e a conexão.";}
    finally{busy=false;}
  }
  void Start(){

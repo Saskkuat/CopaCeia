@@ -1,4 +1,4 @@
-﻿# Copa da Ceia
+# Copa da Ceia
 
 Blazor WebAssembly em .NET 10. Rode `dotnet run` com o SDK 10 e os pacotes restaurados. Com Url vazia, o ensaio é local e não persiste votos. O placar do ensaio é ilustrativo.
 
@@ -14,7 +14,7 @@ values(sha256(convert_to('SUBSTITUA','UTF8')),true);
 2. Personalize os dados pelo SQL Editor antes do primeiro voto. Use nomes e categorias únicos, sem valores vazios, e mantenha o campeão por último. Para editar as categorias veja a lista em setup.sql. Para omitir uma homenagem deixe seu array vazio. Para esconder parciais e impedir a cerimônia antecipada, mude ambos os booleanos para false.
 
 ```sql
-update ceia.evento set fim='2026-12-24 23:00-03',
+update ceia.evento set fim='2026-12-24 20:00-03',
  nomes=array['Ana','Beto','Clara'],
  memoria=array['Vó Rosa'], criancas=array['Leo'],
  parcial=true, antecipado=true where id=1;
