@@ -96,7 +96,10 @@ $key = $config.Key
 if (!$url -or (Read-Host 'Trocar projeto Supabase? [s/N]') -eq 's') {
     Start-Process 'https://supabase.com/dashboard/projects'
     $url = (Read-Host 'Crie ou abra um projeto vazio. Cole a Project URL (https://xxxx.supabase.co)').Trim().TrimEnd('/')
-    $key = (Read-Host 'Cole a Publishable key (sb_publishable_...)').Trim()
+    if ($url -match '^https://supabase\.com/dashboard/project/([a-z0-9]+)(?:/.*)?$') {
+        $url = "https://$($Matches[1]).supabase.co"
+    }
+    $key = (Read-Host 'Em Project Settings > API Keys, copie e cole a Publishable key (sb_publishable_...)').Trim()
 }
 if ($url -notmatch '^https://[a-z0-9]+\.supabase\.co$' -or $key -cnotmatch '^sb_publishable_[A-Za-z0-9_-]+$') { throw 'URL ou chave publica invalida. Nunca use uma chave secreta.' }
 $ref = ([uri]$url).Host.Split('.')[0]
