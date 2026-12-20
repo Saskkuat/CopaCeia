@@ -1,6 +1,6 @@
-﻿*{box-sizing:border-box}
+*{box-sizing:border-box}
 body{margin:0;background:radial-gradient(ellipse at top,#165346,#052e28 70%);background-attachment:fixed;color:#fff4da;font:17px/1.55 system-ui;text-align:center;min-height:100vh}
-body:before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(circle,#fff8 1px,transparent 2px) 9px 20px/93px 103px,radial-gradient(circle,#ffc96d66 1px,transparent 2px) 30px 10px/131px 87px}
+body:before,article:after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;animation:neve 25s linear infinite;background:radial-gradient(circle,#fff8 1px,transparent 2px) 9px 20px/93px 103px,radial-gradient(circle,#ffc96d66 1px,transparent 2px) 30px 10px/131px 87px}
 header,small{letter-spacing:.17em;font:bold 12px/2 system-ui;color:#f5ce82}
 header{padding:28px;border-top:5px solid #b92d40}
 main{margin:auto;width:min(92%,620px);padding-bottom:50px}
@@ -19,8 +19,31 @@ button{border:0;background:#b52a3d;color:white;max-width:425px;display:block}
 button:hover{filter:brightness(1.12)}
 button:disabled{opacity:.55;cursor:default}
 .light{background:#145345}.back{background:transparent;color:#ffdda2;font-size:15px}
-article{position:fixed;inset:0;overflow:auto;align-content:center;background:radial-gradient(ellipse,#125244,#021f1c);padding:6vw;overflow-wrap:anywhere}
-article:before{content:"✦　🏆　✦";font-size:44px;display:block;color:#fed377;margin-bottom:30px}
-.winner{font-size:clamp(42px,9vw,110px);animation:reveal .8s ease-out}
-@keyframes reveal{from{opacity:0;transform:scale(.4)}}
-@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+
+@keyframes neve{to{background-position:102px 226px,-101px 97px}}
+header{font:italic bold clamp(28px,4vw,48px) Georgia;color:#ffd990;letter-spacing:0}
+body:has(.hero) header,body:has(article) header{display:none}
+.hero{padding-top:6vh;margin-top:0}
+.hero h1{font: bold clamp(54px,13vw,114px)/.92 Georgia;letter-spacing:-.07em;color:#ffe4a0;text-shadow:0 4px #985224,0 8px 25px #001b15}
+.hero i{font-size:.52em;letter-spacing:-.05em;color:#fff6df}
+.hero p{margin:32px auto;max-width:32ch}
+.person{padding:14px;margin:12px 0;text-align:left;background:#0b443a}
+.person summary{overflow-wrap:anywhere}
+.preview,.winner img{border-radius:50%;border:4px solid #fed788;box-shadow:0 0 40px #ffc85235;object-fit:cover;width:min(33vh,55vw);aspect-ratio:1}
+article{position:fixed;inset:0;overflow:auto;align-content:center;isolation:isolate;background:radial-gradient(ellipse at top,#165346,#052e28 70%);padding:4vh 4vw;overflow-wrap:anywhere}
+article:before{content:"✦　🏆　✦";font-size:clamp(24px,5vh,56px);display:block;color:#fed377;margin-bottom:1vh}
+article h1{font:italic 500 clamp(23px,3.5vw,52px)/1.1 Georgia;margin:2vh auto}
+.laureados{display:flex;flex-wrap:wrap;justify-content:center;gap:2vw;margin:3vh auto}
+.winner{min-width:0;animation:reveal .85s cubic-bezier(.18,.82,.25,1.22) both}
+.winner h2{font: bold clamp(48px,9vw,150px)/1 Georgia;letter-spacing:-.04em;margin:1vh auto;color:#ffdf8d;animation:brilho 2.4s ease-in-out infinite alternate}
+.winner:not(:only-child) h2{font-size:clamp(44px,6vw,98px)}
+.winner:not(:only-child) img{width:min(25vh,32vw)}
+@keyframes reveal{0%{opacity:0;transform:translateY(42px) scale(.48);filter:blur(9px)}100%{opacity:1;transform:none;filter:none}}
+@keyframes brilho{from{text-shadow:0 4px 0 #71341f}to{text-shadow:0 4px 0 #71341f,0 0 32px #ffca475e}}
+.drum{margin:120px auto 24px;width:164px;height:88px;position:relative;background:repeating-linear-gradient(65deg,#c63937 0 22px,#ffda81 23px 27px,#8a1e2c 28px 49px);border-radius:0 0 50% 50% / 0 0 24% 24%;border-bottom:10px solid #e7a947;box-shadow:0 20px 22px #001d1e66}
+.drum:before{content:"";position:absolute;inset:-22px 0 auto;height:36px;border-radius:50%;background:#fff1c9;border:6px solid #ecb458}
+.drum b,.drum i{position:absolute;bottom:100%;left:34%;width:9px;height:108px;background:linear-gradient(90deg,#ffedac,#ce8038);border-radius:9px;transform-origin:50% 0;translate:-56px 19px;animation:batida .116s infinite alternate}
+.drum i{left:62%;translate:56px 19px;animation-delay:-.116s;scale:-1 1}
+.drum b:after,.drum i:after{content:"";position:absolute;bottom:-6px;left:-3px;width:15px;height:19px;border-radius:50%;background:#ffe3a2}
+@keyframes batida{from{transform:rotate(-32deg)}to{transform:rotate(-67deg)}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important}}

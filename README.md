@@ -2,36 +2,25 @@
 
 Blazor WebAssembly em .NET 10. Rode `dotnet run` com o SDK 10 e os pacotes restaurados. Com Url vazia, o ensaio é local e não persiste votos. O placar do ensaio é ilustrativo.
 
-## Preparar a votação
+## Atualizar a edição de 2026
 
-1. Crie um projeto Supabase dedicado. No SQL Editor rode setup.sql uma única vez. Depois rode o conteúdo de admin.private.sql localmente no editor do Supabase. Esse arquivo fica fora do Git. Em outra instalação, use o comando abaixo com uma senha longa e exclusiva no lugar do marcador.
+Execute no Windows a partir da pasta do projeto.
 
-```sql
-insert into ceia.acesso(chave,admin)
-values(sha256(convert_to('SUBSTITUA','UTF8')),true);
+```powershell
+powershell -ExecutionPolicy Bypass -File .\Publicar.ps1
 ```
 
-2. Personalize os dados pelo SQL Editor antes do primeiro voto. Use nomes e categorias únicos, sem valores vazios, e mantenha o campeão por último. Para editar as categorias veja a lista em setup.sql. Para omitir uma homenagem deixe seu array vazio. Para esconder parciais e impedir a cerimônia antecipada, mude ambos os booleanos para false.
+Mantenha o projeto atual. O script lê o CSV privado, associa nomes pelos hashes dos 25 códigos e copia a migração para o SQL Editor do Supabase. Cole em uma consulta nova, execute e aguarde Success. Volte ao terminal e pressione Enter. O script valida a versão da API antes de enviar a branch main para o GitHub. Não execute o antigo instalar.sql novamente.
 
-```sql
-update ceia.evento set fim='2026-12-24 20:00-03',
- nomes=array['Ana','Beto','Clara'],
- memoria=array['Vó Rosa'], criancas=array['Leo'],
- parcial=true, antecipado=true where id=1;
-```
+A migração mantém a data e as permissões atuais. ceia.antes_v3 conserva as cédulas originais. As escolhas antigas de Thiago passam para Thiago Guinho. Tiago Penguim entra como candidato e eleitor. A escolha direta de campeão sai das cédulas ativas. Cada vitória em uma categoria vale um ponto para cada líder empatado. O último slide mostra todos os campeões com a maior pontuação.
 
-3. Gere a quantidade desejada de tokens trocando 20 abaixo. Cada execução cria novos acessos. Salve a lista em privado e envie um código diferente a cada pessoa. O banco guarda só o hash do código. Quem receber uma cópia pode editar a mesma cédula. O dono do banco pode consultar os votos diretamente.
+## Usar o painel
 
-```sql
-with lista as materialized (
- select gen_random_uuid()::text codigo from generate_series(1,20)
-), criados as (
- insert into ceia.acesso(chave) select sha256(convert_to(codigo,'UTF8')) from lista
-)
-select codigo from lista;
-```
-
-4. Em wwwroot/appsettings.json coloque a URL do projeto em Url e a chave pública sb_publishable_ em Key. Nunca inclua service_role, chave secreta ou token de votação. Antes do evento troque a senha inicial por uma aleatória longa e configure limitação de tentativas no serviço se houver exposição pública. A função não limita tentativas.
+- Em Eleitores, abra um nome para copiar o link, alterar o vínculo ou renovar o token. Renovar invalida também o código do CSV e preserva a cédula. O CSV original não acompanha novos cadastros. Um novo eleitor recebe direito a voto. A lista de candidatos continua independente.
+- Cada link contém uma credencial individual. Envie em particular. O navegador retira o fragmento após a leitura. O banco guarda o código compartilhável na tabela privada ceia.acesso para o administrador poder copiá-lo novamente. Proteja o acesso mestre e troque a senha inicial por uma longa e exclusiva.
+- Em Fotos da premiação, selecione a pessoa e escolha um JPEG, PNG ou WebP de até 15 MB. O navegador recorta o centro e envia um JPEG quadrado de 420 pixels. Os retratos usam o nome como vínculo e ficam disponíveis no painel e na cerimônia.
+- Atualize o painel depois do encerramento. O Supabase registra em ceia.historico a edição, categorias, resultados, homenagens e fotos. O arquivo não inclui tokens nem votos individuais. Se o resultado ou as fotos mudarem, a versão anterior é mantida. Em Histórico da Copa, reveja a apresentação ou baixe uma cópia JSON. Guarde o arquivo em local privado.
+- Antes de iniciar um novo ano, confira a apresentação arquivada, baixe o JSON e faça backup do banco. A versão atual administra uma edição ativa. Uma nova edição exige uma migração própria para iniciar o novo ano com cédulas limpas, mantendo ceia.historico.
 
 ## Publicar
 

@@ -5,13 +5,13 @@
 @inject Microsoft.Extensions.Configuration.IConfiguration Config
 @inject IJSRuntime JS
 
-<header>✦　COPA DA CEIA　✦</header>
+<header>✦　Copa da Ceia　✦</header>
 <main>
 @if (Demo) { <small>ENSAIO · Dados fictícios · Sem gravação</small> }
 @if (e is null)
 {
  <div class="hero"><span>🏆</span><h1>Copa <i>da</i> Ceia</h1>
- <p>Quem merece o troféu itinerante deste Natal?</p></div>
+ <p>Vote em cada categoria. Quem ganhar mais leva o troféu itinerante!</p></div>
  <section>
  @if (Demo) {
  <button @onclick="()=>Ensaio(false)">Ensaiar votação</button>
@@ -26,20 +26,27 @@
 else if (stage>=0)
 {
  var slide=Slides[stage];
- var top=e.Placar.Where(x=>x.Categoria==slide.Title).OrderByDescending(x=>x.Total).ToArray();
+ var top=palco!.Placar.Where(x=>x.Categoria==slide.Title).OrderByDescending(x=>x.Total).ToArray();
+ var nomes=slide.Names ?? top.TakeWhile(x=>x.Total==top[0].Total).Select(x=>x.Nome).ToArray();
  <article @key="stage">
- <small>@(e.Aberto?"ENSAIO · VOTAÇÃO ABERTA":"PREMIAÇÃO") · @(stage+1) / @Slides.Count</small>
+ <small>@(palco.Aberto?"ENSAIO":"PREMIAÇÃO") · @palco.Ano · @(stage+1) / @Slides.Count</small>
  <h1>@slide.Title</h1>
- @if(slide.Names!=null){
- <h2>@string.Join(" • ",slide.Names)</h2>
- } else if(reveal){
- <h2 class="winner">@(top.Length==0?"Sem votos":string.Join(" & ",top.Where(x=>x.Total==top[0].Total).Select(x=>x.Nome)))</h2>
- @if(top.Length>0){<p>@top[0].Total voto(s) por vencedor</p>}
- } else {
- <button disabled="@busy" @onclick="Reveal">@(busy?"Rufem os tambores…":"🥁 Revelar vencedor")</button>
+ @if(slide.Names!=null || reveal){
+ <div class="laureados" aria-live="polite">
+ @foreach(var nome in nomes){
+ <div class="winner">
+ @if(palco.Fotos?.TryGetValue(nome,out var foto)==true){<img src="@foto" alt="" />}
+ <h2>@nome</h2></div>
  }
- @if((reveal||slide.Names!=null)&&stage+1<Slides.Count){
- <button @onclick="Next">Avançar →</button>
+ @if(nomes.Length==0){<h2>Sem votos</h2>}
+ </div>
+ @if(top.Length>0 && slide.Names==null){<p>@(nomes.Length>1?"Empate · ":"")@top[0].Total @(slide.Title==Final?"categoria(s) vencida(s)":"voto(s)")</p>}
+ @if(stage+1<Slides.Count){<button @onclick="Next">Avançar →</button>}
+ } else if(busy){
+ <div class="drum" aria-hidden="true"><b></b><i></i></div>
+ <p>Rufem os tambores…</p>
+ } else {
+ <button @onclick="Reveal">🥁 Revelar vencedor</button>
  }
  <button class="back" disabled="@busy" @onclick="()=>stage=-1">Voltar ao painel</button>
  </article>
@@ -48,6 +55,43 @@ else {
  <h2>@(e.Admin?"Painel da ceia":"Sua cédula")</h2>
  <p>@(e.Aberto?"Até":"Encerrada em") @e.Fim.ToOffset(TimeSpan.FromHours(-3)).ToString("dd/MM/yyyy HH:mm") · Brasília</p>
  @if(e.Admin && !Demo){
+ <details>
+ <summary>Eleitores · @Eleitores.Count(x=>x.Votou) de @Eleitores.Length votaram</summary>
+ <p>O link permite votar e alterar o voto. Compartilhe em particular.</p>
+ <label>Novo eleitor<input placeholder="Nome completo" maxlength="80" @bind="novo" /></label>
+ <button disabled="@busy" @onclick="Criar">Gerar token</button>
+ <button class="light" disabled="@busy" @onclick="()=>Enviar(false)">Atualizar situação</button>
+ @foreach(var item in Eleitores){
+ <details class="person" @key="item.Id">
+ <summary>@item.Nome · @(item.Votou?"✓ Votou":"Pendente")</summary>
+ <label>Eleitor vinculado<input @bind="item.Nome" maxlength="80" /></label>
+ <button disabled="@busy" @onclick='()=>Gerir("vincular",item.Nome,item.Id)'>Salvar vínculo</button>
+ <label>Token<input readonly value="@item.Codigo" /></label>
+ <label>Link individual<input readonly value="@Link(item)" /></label>
+ <button class="light" @onclick="()=>Copiar(item)">@(copiado==item.Id?"✓ Link copiado":"Copiar link")</button>
+ <button disabled="@busy" class="back" @onclick="()=>Renovar(item)">Renovar token</button>
+ </details>
+ }
+ </details>
+ <details><summary>Fotos da premiação</summary>
+ <label>Pessoa<select @bind="pessoa"><option value="">Escolha um nome</option>
+ @foreach(var n in Pessoas){<option>@n</option>}
+ </select></label>
+ @if(pessoa!=""){
+ @if(e.Fotos?.TryGetValue(pessoa,out var retrato)==true){
+ <img class="preview" src="@retrato" alt="@pessoa" />
+ <button disabled="@busy" class="back" @onclick='()=>Gerir("foto",pessoa)'>Remover foto</button>
+ }
+ <label>Enviar retrato<input @key="pessoa" type="file" accept="image/jpeg,image/png,image/webp" @ref="arquivo" disabled="@busy" @onchange="Foto" /></label>
+ }
+ </details>
+ <details><summary>Histórico da Copa</summary>
+ <p>Após o encerramento, abra ou atualize o painel para arquivar o resultado e as fotos.</p>
+ @foreach(var h in e.Historico??[]){
+ <button disabled="@busy" @onclick="()=>Rever(h.Id)">Rever @h.Ano · @h.Criado.ToOffset(TimeSpan.FromHours(-3)).ToString("dd/MM/yyyy HH:mm")</button>
+ <button class="back" disabled="@busy" @onclick="()=>Baixar(h)">Baixar cópia da edição com fotos</button>
+ }
+ </details>
  <details><summary>Alterar encerramento</summary>
  <form @onsubmit="()=>Enviar(false,true)" @onsubmit:preventDefault>
  <label>Data e hora de Brasília<input type="datetime-local" required @bind="fimLocal" disabled="@busy" /></label>
@@ -55,19 +99,20 @@ else {
  <button disabled="@busy">Salvar prazo</button>
  </form></details>
  }
- @if(e.Show){<button @onclick="Start">🏆 Iniciar premiação</button>}
+ @if(e.Show){<button disabled="@busy" @onclick="()=>Start(e)">🏆 Iniciar premiação</button>}
  @if(e.Mostrar){
  <details><summary>@(e.Aberto?"Parciais":"Resultado final")</summary>
- @foreach(var cat in e.Categorias){
+ @foreach(var cat in e.Categorias.Append(Final)){
  <h3>@cat</h3>
- @foreach(var row in e.Placar.Where(x=>x.Categoria==cat)){<div>@row.Nome · @row.Total</div>}
+ @foreach(var row in e.Placar.Where(x=>x.Categoria==cat)){<div>@row.Nome · @row.Total @(cat==Final?"vitória(s)":"")</div>}
  }
  </details>}
  @if(!e.Admin && e.Aberto){
  <p>@e.Votos.Count de @e.Categorias.Length escolhas · @(saved?"Voto registrado. Você pode alterá-lo.":"Escolha um nome por categoria.")</p>
+ <p>🏆 O campeão será quem vencer mais categorias.</p>
  <fieldset disabled="@busy">
  @foreach(var cat in e.Categorias){
- <label>@(cat==e.Categorias.Last()?"🏆 ":"")@cat
+ <label>@cat
  <select value="@e.Votos.GetValueOrDefault(cat)" @onchange="a=>Change(cat,a.Value?.ToString())">
  <option value="">Escolha alguém</option>
  @foreach(var name in e.Nomes){<option value="@name">@name</option>}
@@ -89,18 +134,18 @@ else {
  int stage=-1;
  Evento? e;
  record Linha(string Categoria,string Nome,int Total);
- record Evento(bool Admin,bool Aberto,bool Show,bool Mostrar,DateTimeOffset Fim,string[] Categorias,string[] Nomes,string[] Memoria,string[] Criancas,Dictionary<string,string> Votos,Linha[] Placar);
+ record Evento(bool Admin,bool Aberto,bool Show,bool Mostrar,DateTimeOffset Fim,string[] Categorias,string[] Nomes,string[] Memoria,string[] Criancas,Dictionary<string,string> Votos,Linha[] Placar,int Ano=2026,Eleitor[]? Eleitores=null,Dictionary<string,string>? Fotos=null,Edicao[]? Historico=null);
  List<(string Title,string[]? Names)> Slides=new();
- void Exit(){e=null;token=msg="";saved=false;}
+ void Exit(){palco=e=null;pessoa=novo=token=msg="";copiado=null;Slides.Clear();saved=false;}
  void Change(string cat,string? name){
    saved=false;msg="";
    if(string.IsNullOrEmpty(name)) e!.Votos.Remove(cat);
    else e!.Votos[cat]=name;
  }
  void Ensaio(bool admin){
-   string[] cats=["Desastre Natural","Modo Avião","Detetive da Família","Capa de Revista - Melhor Pijama","Prato de Ouro","Rei / Rainha dos Cacarecos","Tô Chegando","Wi-Fi da Ceia","Papagaio de Ouro","Melhor Risada","Campeão da Ceia"];
+   string[] cats=["Desastre Natural","Modo Avião","Detetive da Família","Capa de Revista - Melhor Pijama","Prato de Ouro","Rei / Rainha dos Cacarecos","Tô Chegando","Wi-Fi da Ceia","Papagaio de Ouro","Melhor Risada"];
    string[] names=["Ana","Beto","Clara"];
-   e=new(admin,true,admin,true,DateTimeOffset.Parse("2026-12-24T20:00:00-03:00"),cats,names,["Vó Rosa"],["Duda","Leo"],new(),cats.Select((c,i)=>new Linha(c,names[i%3],4)).ToArray());
+   e=new(admin,true,admin,true,DateTimeOffset.Parse("2026-12-24T20:00:00-03:00"),cats,names,["Vó Rosa"],["Duda","Leo"],new(),cats.Select((c,i)=>new Linha(c,names[i%3],4)).Append(new Linha(Final,"Ana",4)).ToArray());
  }
  DateTime fimLocal;
  async Task Enviar(bool save,bool editarFim=false){
@@ -124,17 +169,19 @@ else {
    }catch{msg=editarFim?"Não foi possível confirmar o prazo. Atualize o painel.":save?"Não foi possível confirmar o voto. Confira o prazo e atualize.":"Confira o token e a conexão.";}
    finally{busy=false;}
  }
- void Start(){
+ void Start(Evento dados){
+   palco=dados;
    Slides.Clear();
-   if(e!.Memoria.Length>0)Slides.Add(("Sempre em nossos corações",e.Memoria));
-   if(e.Criancas.Length>0)Slides.Add(("Estrelinhas da ceia",e.Criancas));
-   foreach(var c in e.Categorias)Slides.Add((c,null));
+   if(dados.Memoria.Length>0)Slides.Add(("Sempre em nossos corações",dados.Memoria));
+   if(dados.Criancas.Length>0)Slides.Add(("Estrelinhas da ceia",dados.Criancas));
+   foreach(var c in dados.Categorias.Append(Final))Slides.Add((c,null));
    stage=-1;Next();
  }
  void Next(){stage++;reveal=false;}
  async Task Reveal(){
+   if(busy)return;
    busy=true;
    try{await JS.InvokeVoidAsync("drum");}catch(JSException){}
-   await Task.Delay(2200);reveal=true;busy=false;
+   await Task.Delay(3440);reveal=true;busy=false;
  }
 }
