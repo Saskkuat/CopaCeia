@@ -1,0 +1,136 @@
+# Windows PowerShell 5.1 ou PowerShell 7
+$ErrorActionPreference = 'Stop'
+Set-Location -LiteralPath $PSScriptRoot
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$repo = 'Saskkuat/CopaCeia'
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+
+function Invoke-Checked {
+    param([string]$Exe, [string[]]$Arguments)
+    & $Exe @Arguments
+    if ($LASTEXITCODE -ne 0) { throw "Falha em $Exe $($Arguments[0]). Veja a mensagem acima." }
+}
+function Read-Names([string]$Label) {
+    $raw = Read-Host "$Label (separe por virgula)"
+    $raw.Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -Unique
+}
+function ConvertTo-SqlArray([string[]]$Names) {
+    $items = foreach ($n in $Names) { "'" + $n.Replace("'","''") + "'" }
+    "array[$($items -join ',')]::text[]"
+}
+function New-Invitation([string]$Name) {
+    [pscustomobject]@{Eleitor=$Name;Token=[guid]::NewGuid().ToString()}
+}
+function New-Setup([string]$Folder) {
+    $names = @(Read-Names 'Nomes dos candidatos')
+    if (!$names.Count) { throw 'Informe os candidatos.' }
+    $memory = @(Read-Names 'Homenagem em memoria, opcional')
+    $kids = @(Read-Names 'Criancas, opcional')
+    $count = Read-Host 'Quantidade de eleitores (Enter = um por candidato)'
+    $people = if (!$count) {
+        foreach ($n in $names) { New-Invitation $n }
+    } else {
+        if ($count -notmatch '^[1-9][0-9]{0,3}$') { throw 'Quantidade invalida.' }
+        foreach ($i in 1..([int]$count)) { New-Invitation "Eleitor $i" }
+    }
+    $end = Read-Host 'Fim em Brasilia (Enter = 2026-12-24 23:00)'
+    if (!$end) { $end='2026-12-24 23:00' }
+    $end = [datetime]::ParseExact($end,'yyyy-MM-dd HH:mm',[cultureinfo]::InvariantCulture).ToString('yyyy-MM-dd HH:mm')
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $rows = foreach ($p in $people) {
+        $hash = [BitConverter]::ToString($sha.ComputeHash($utf8.GetBytes($p.Token))).Replace('-','')
+        "(decode('$hash','hex'))"
+    }
+    $sha.Dispose()
+    $sql = @"
+begin;
+set local standard_conforming_strings=on;
+$(Get-Content setup.sql -Raw -Encoding UTF8)
+$(Get-Content admin.private.sql -Raw -Encoding UTF8)
+update ceia.evento set nomes=$(ConvertTo-SqlArray $names),
+memoria=$(ConvertTo-SqlArray $memory), criancas=$(ConvertTo-SqlArray $kids),
+fim='$end-03' where id=1;
+insert into ceia.acesso(chave) values $($rows -join ',');
+commit;
+"@
+    $people | Export-Csv "$Folder/eleitores.csv" -Encoding UTF8 -NoTypeInformation -Delimiter ';'
+    [IO.File]::WriteAllText("$Folder/instalar.sql",$sql,$utf8)
+}
+function Test-Copa {
+    $sample = Import-Csv "$folder/eleitores.csv" -Delimiter ';' -Encoding UTF8 | Select-Object -First 1
+    try {
+        $reply = Invoke-RestMethod "$url/rest/v1/rpc/copa" -Method Post -Headers @{apikey=$key} -ContentType 'application/json' -Body (@{token=$sample.Token}|ConvertTo-Json) -TimeoutSec 15
+        return ($reply.admin -eq $false -and $reply.nomes.Count -gt 0)
+    } catch { Write-Host $_.Exception.Message; return $false }
+}
+
+if ($MyInvocation.InvocationName -eq '.') { return }
+if ((git remote get-url --push origin) -ne "https://github.com/$repo.git" -or (git branch --show-current) -ne 'main') { throw 'Confira origin e a branch main.' }
+if (git diff --cached --name-only) { throw 'Ha arquivos preparados para commit. Revise-os antes de continuar.' }
+gh auth status --hostname github.com
+if ($LASTEXITCODE) { Invoke-Checked gh @('auth','login','--hostname','github.com','--web','--git-protocol','https','--scopes','workflow') }
+function Invoke-RemoteGit([string[]]$Options) {
+    Invoke-Checked git (@('-c','credential.helper=','-c','credential.helper=!gh auth git-credential') + $Options)
+}
+$info = (Invoke-Checked gh @('api',"repos/$repo")) | ConvertFrom-Json
+if (!$info.permissions.admin) { throw 'Entre no gh com uma conta administradora do repositorio.' }
+$remote = Invoke-RemoteGit @('ls-remote','origin','refs/heads/main')
+if ($remote) {
+    Invoke-RemoteGit @('fetch','origin','main')
+    git merge-base --is-ancestor FETCH_HEAD HEAD
+    if ($LASTEXITCODE) {
+        $files = @(git ls-tree -r --name-only FETCH_HEAD)
+        if (@($files | Where-Object { $_ -notin @('README.md','LICENSE','.gitignore') }).Count) {
+            throw 'A main remota tem outros arquivos. Integre o historico antes de publicar.'
+        }
+        Write-Host 'Integrando arquivos iniciais do GitHub. Em conflitos prevalece a versao local.'
+        Invoke-Checked git @('merge','--allow-unrelated-histories','--no-edit','-X','ours','FETCH_HEAD')
+    }
+}
+$config = Get-Content wwwroot/appsettings.json -Raw | ConvertFrom-Json
+$url = $config.Url
+$key = $config.Key
+if (!$url -or (Read-Host 'Trocar projeto Supabase? [s/N]') -eq 's') {
+    Start-Process 'https://supabase.com/dashboard/projects'
+    $url = (Read-Host 'Crie ou abra um projeto vazio. Cole a Project URL (https://xxxx.supabase.co)').Trim().TrimEnd('/')
+    $key = (Read-Host 'Cole a Publishable key (sb_publishable_...)').Trim()
+}
+if ($url -notmatch '^https://[a-z0-9]+\.supabase\.co$' -or $key -cnotmatch '^sb_publishable_[A-Za-z0-9_-]+$') { throw 'URL ou chave publica invalida. Nunca use uma chave secreta.' }
+$ref = ([uri]$url).Host.Split('.')[0]
+$folder = "$PSScriptRoot/.private/$ref"
+New-Item -ItemType Directory -Force -Path $folder | Out-Null
+if (!(Test-Path "$folder/instalar.sql")) {
+    if (Test-Path "$folder/eleitores.csv") { throw 'CSV existente sem SQL. Preserve os tokens e revise a pasta privada.' }
+    New-Setup $folder
+}
+if (!(Test-Copa)) {
+    Start-Process "https://supabase.com/dashboard/project/$ref/sql/new"
+    Set-Clipboard -Value ([IO.File]::ReadAllText("$folder/instalar.sql",$utf8))
+    Write-Host 'Banco ainda nao validado. SQL copiado. Em um projeto vazio, cole no SQL Editor e clique Run apenas uma vez.'
+    do {
+        if ((Read-Host 'Enter para testar a conexao ou S para sair') -eq 's') { return }
+    } until (Test-Copa)
+}
+Write-Host "Banco validado. Guarde em privado: $folder/eleitores.csv"
+[IO.File]::WriteAllText("$PSScriptRoot/wwwroot/appsettings.json",(@{Url=$url;Key=$key}|ConvertTo-Json),$utf8)
+Invoke-Checked git @('add','--','wwwroot/appsettings.json')
+if (git diff --cached --name-only) { Invoke-Checked git @('commit','-m','Configura conexao publica do Supabase') }
+if (!$info.has_pages) {
+    Invoke-Checked gh @('api','--silent','-X','POST',"repos/$repo/pages",'-f','build_type=workflow')
+} elseif ((Invoke-Checked gh @('api',"repos/$repo/pages",'--jq','.build_type')) -ne 'workflow') {
+    Invoke-Checked gh @('api','--silent','-X','PUT',"repos/$repo/pages",'-f','build_type=workflow')
+}
+$sha = git rev-parse HEAD
+Invoke-RemoteGit @('push','-u','origin','main')
+if ($remote -and $remote.StartsWith($sha)) { Invoke-Checked gh @('workflow','run','pages.yml','--repo',$repo,'--ref','main') }
+Write-Host "Aguardando https://github.com/$repo/actions ..."
+foreach ($i in 1..18) {
+    Start-Sleep 5
+    $run = gh run list --repo $repo --workflow pages.yml --commit $sha --limit 1 --json databaseId --jq '.[0].databaseId // empty'
+    if ($run) {
+        Invoke-Checked gh @('run','watch',"$run",'--repo',$repo,'--exit-status')
+        Start-Process 'https://saskkuat.github.io/CopaCeia/'
+        return
+    }
+}
+Write-Host "Verifique a publicacao em https://github.com/$repo/actions"
