@@ -4,9 +4,83 @@ using System.Net.Http.Json;
 
 namespace CopaCeia;
 
-public partial class App
+public partial class App : IDisposable
 {
+    // O banco e os registros de edições anteriores usam esta chave.
     const string Final = "Campeão da Ceia";
+    static readonly (string Nome,string Texto)[] Guia = [
+        ("Tô Chegando","Quem sempre chega atrasado."),
+        ("Modo Avião","Quem é mais desligado."),
+        ("Wi-Fi da Ceia","Quem fica mais grudado no celular."),
+        ("Rei / Rainha dos Cacarecos","Quem mais comprou tranqueira online no ano."),
+        ("Prato de Ouro","Quem mais come no geral."),
+        ("Desastre Natural","Quem é mais desastrado."),
+        ("Detetive da Família","Quem descobre tudo primeiro, antes de todo mundo, e sabe de todas as fofocas."),
+        ("Papagaio de Ouro","Quem mais fala e não deixa ninguém falar."),
+        ("Capa de Revista - Melhor Pijama","Melhor pijama da ceia."),
+        ("Melhor Risada","Quem fez todo mundo rir mais no ano.")
+    ];
+    static string Titulo(string cat) => cat==Final ? "Lenda da Ceia" : cat;
+    static string Descricao(string cat) => cat==Final ? "Quem foi o melhor no geral, somando tudo."
+        : Guia.FirstOrDefault(x=>x.Nome==cat).Texto ?? "";
+    static IEnumerable<string> Ordenar(Evento d) => d.Categorias.OrderBy(c=>{
+        var pos=Array.FindIndex(Guia,x=>x.Nome==c);
+        return pos<0 ? int.MaxValue : pos;
+    });
+    int Faltam => e!.Categorias.Count(c=>!e.Votos.ContainsKey(c));
+    ElementReference confirmacao;
+    async Task Confirmar()
+    {
+        msg=Demo?"Ensaio concluído. Nenhum voto gravado.":"Voto salvo com sucesso!";
+        try { await JS.InvokeVoidAsync("mostrarConfirmacao",confirmacao); }
+        catch(JSException){ /* A mensagem permanece na página. */ }
+    }
+    readonly PeriodicTimer relogio = new(TimeSpan.FromSeconds(1));
+    TimeSpan ajuste;
+    string restante="";
+    DateTimeOffset proximaConsulta;
+    protected override void OnInitialized() => _=Contar();
+    void Sincronizar(DateTimeOffset? servidor)
+    {
+        var agora=DateTimeOffset.UtcNow;
+        ajuste=(servidor??agora)-agora;
+        var fim=e!.Fim-ajuste;
+        proximaConsulta=fim>agora && fim<agora.AddSeconds(30)?fim:agora.AddSeconds(30);
+        AtualizarRelogio();
+    }
+    public void Dispose()=>relogio.Dispose();
+    void AtualizarRelogio()
+    {
+        var segundos=Math.Max(0,Math.Ceiling((e!.Fim-DateTimeOffset.UtcNow-ajuste).TotalSeconds));
+        var t=TimeSpan.FromSeconds(segundos);
+        restante=(t.Days>0?$"{t.Days}d ":"")+t.ToString(@"hh\:mm\:ss");
+    }
+    async Task Contar()
+    {
+        while(await relogio.WaitForNextTickAsync()){
+            if(e is not {Admin:false,Aberto:true} atual || busy)continue;
+            AtualizarRelogio();
+            StateHasChanged();
+            var agora=DateTimeOffset.UtcNow;
+            if(Demo || agora<proximaConsulta)continue;
+            proximaConsulta=agora.AddSeconds(5);
+            try {
+                // Apenas sincroniza o prazo. Preserva escolhas ainda não enviadas.
+                using var req=new HttpRequestMessage(HttpMethod.Post,Config["Url"]!.TrimEnd('/')+"/rest/v1/rpc/copa");
+                req.Headers.Add("apikey",Config["Key"]);
+                req.Content=JsonContent.Create(new {token=token.Trim()});
+                using var res=await Http.SendAsync(req);
+                res.EnsureSuccessStatusCode();
+                var dados=await res.Content.ReadFromJsonAsync<Evento>();
+                if(dados==null || !ReferenceEquals(e,atual) || busy)continue;
+                e=atual with {Fim=dados.Fim,Aberto=dados.Aberto,Mostrar=dados.Mostrar,Placar=dados.Placar};
+                Sincronizar(res.Headers.Date);
+                if(!dados.Aberto){msg="Votação encerrada. Só contam os votos salvos.";StateHasChanged();}
+            } catch(HttpRequestException){ /* O banco confere o prazo em cada envio. */ }
+              catch(TaskCanceledException){}
+              catch(System.Text.Json.JsonException){}
+        }
+    }
     Evento? palco;
     record Edicao(long Id,int Ano,DateTimeOffset Criado);
     class Eleitor

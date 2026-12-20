@@ -30,7 +30,8 @@ else if (stage>=0)
  var nomes=slide.Names ?? top.TakeWhile(x=>x.Total==top[0].Total).Select(x=>x.Nome).ToArray();
  <article @key="stage">
  <small>@(palco.Aberto?"ENSAIO":"PREMIAÇÃO") · @palco.Ano · @(stage+1) / @Slides.Count</small>
- <h1>@slide.Title</h1>
+ <h1>@Titulo(slide.Title)</h1>
+ @if(slide.Names==null){<p class="pista">@Descricao(slide.Title)</p>}
  @if(slide.Names!=null || reveal){
  <div class="laureados" aria-live="polite">
  @foreach(var nome in nomes){
@@ -102,29 +103,49 @@ else {
  @if(e.Show){<button disabled="@busy" @onclick="()=>Start(e)">🏆 Iniciar premiação</button>}
  @if(e.Mostrar){
  <details><summary>@(e.Aberto?"Parciais":"Resultado final")</summary>
- @foreach(var cat in e.Categorias.Append(Final)){
- <h3>@cat</h3>
+ @foreach(var cat in Ordenar(e).Append(Final)){
+ <h3>@Titulo(cat)</h3>
  @foreach(var row in e.Placar.Where(x=>x.Categoria==cat)){<div>@row.Nome · @row.Total @(cat==Final?"vitória(s)":"")</div>}
  }
  </details>}
  @if(!e.Admin && e.Aberto){
- <p>@e.Votos.Count de @e.Categorias.Length escolhas · @(saved?"Voto registrado. Você pode alterá-lo.":"Escolha um nome por categoria.")</p>
- <p>🏆 O campeão será quem vencer mais categorias.</p>
+ <p><strong>Vote em todas as @e.Categorias.Length categorias.</strong><br/>Escolha um nome em cada uma e toque em “Salvar voto” no final.</p>
+ <div class="andamento">
+ <span>@(e.Categorias.Length-Faltam) de @e.Categorias.Length preenchidas</span>
+ <span>Tempo restante <strong role="timer">@restante</strong></span>
+ <progress aria-label="Categorias preenchidas" max="@e.Categorias.Length" value="@(e.Categorias.Length-Faltam)"></progress>
+ </div>
  <fieldset disabled="@busy">
- @foreach(var cat in e.Categorias){
- <label>@cat
- <select value="@e.Votos.GetValueOrDefault(cat)" @onchange="a=>Change(cat,a.Value?.ToString())">
+ @foreach(var (cat,numero) in Ordenar(e).Select((c,i)=>(c,i+1))){
+ <label class="categoria" @key="cat">@numero. @cat
+ <span>@Descricao(cat)</span>
+ <select required value="@e.Votos.GetValueOrDefault(cat)" @onchange="a=>Change(cat,a.Value?.ToString())">
  <option value="">Escolha alguém</option>
  @foreach(var name in e.Nomes){<option value="@name">@name</option>}
  </select></label>
  }
- <button disabled="@(e.Votos.Count!=e.Categorias.Length)" @onclick="()=>Enviar(true)">Salvar voto</button>
+ <div class="lenda"><strong>🏆 @(e.Categorias.Length+1). @Titulo(Final)</strong>
+ <p>@Descricao(Final) O prêmio vai automaticamente para quem vencer mais categorias.</p></div>
+ <p aria-live="polite" class="pendencias">
+ @if(Faltam>0){
+ @(Faltam==1?"Falta 1 categoria para salvar.":$"Faltam {Faltam} categorias para salvar.")
+ }else{
+ @(saved?"Voto registrado. Você ainda pode alterá-lo.":"Tudo preenchido! Salve para confirmar seu voto.")
+ }
+ </p>
+ <button disabled="@(Faltam!=0 || saved)" @onclick="()=>Enviar(true)">@(busy?"Aguarde…":saved?"✓ Voto salvo":"Salvar voto")</button>
  </fieldset>
  }
  @if(!Demo){<button disabled="@busy" class="back" @onclick="()=>Enviar(false)">Atualizar e descartar alterações locais</button>}
  <button disabled="@busy" class="back" @onclick="Exit">Sair</button>
 }
 <p role="status">@msg</p>
+<dialog @ref="confirmacao" aria-labelledby="confirmTitle">
+ <span aria-hidden="true">✓</span>
+ <h2 id="confirmTitle">@(Demo?"Ensaio concluído":"Voto salvo com sucesso!")</h2>
+ <p>@(Demo?"Nenhum voto foi gravado no ensaio.":"Todas as suas escolhas foram registradas. Você pode alterá-las e salvar novamente até o encerramento.")</p>
+ <form method="dialog"><button autofocus>Entendi</button></form>
+</dialog>
 </main>
 
 @code {
@@ -143,14 +164,15 @@ else {
    else e!.Votos[cat]=name;
  }
  void Ensaio(bool admin){
-   string[] cats=["Desastre Natural","Modo Avião","Detetive da Família","Capa de Revista - Melhor Pijama","Prato de Ouro","Rei / Rainha dos Cacarecos","Tô Chegando","Wi-Fi da Ceia","Papagaio de Ouro","Melhor Risada"];
+   string[] cats=Guia.Select(x=>x.Nome).ToArray();
    string[] names=["Ana","Beto","Clara"];
-   e=new(admin,true,admin,true,DateTimeOffset.Parse("2026-12-24T20:00:00-03:00"),cats,names,["Vó Rosa"],["Duda","Leo"],new(),cats.Select((c,i)=>new Linha(c,names[i%3],4)).Append(new Linha(Final,"Ana",4)).ToArray());
+   e=new(admin,true,admin,true,DateTimeOffset.UtcNow.AddHours(1),cats,names,["Vó Rosa"],["Duda","Leo"],new(),cats.Select((c,i)=>new Linha(c,names[i%3],4)).Append(new Linha(Final,"Ana",4)).ToArray());
+   Sincronizar(null);
  }
  DateTime fimLocal;
  async Task Enviar(bool save,bool editarFim=false){
-   if(busy)return;
-   if(Demo){msg="Ensaio concluído. Nenhum voto gravado.";return;}
+   if(busy || (save && (Faltam!=0 || saved)))return;
+   if(Demo){await Confirmar();return;}
    busy=true;msg="";
    try{
      var rpc=editarFim?"definir_fim":"copa";
@@ -163,9 +185,10 @@ else {
      res.EnsureSuccessStatusCode();
      e=await res.Content.ReadFromJsonAsync<Evento>();
      saved=e!.Votos.Count>0;
+     Sincronizar(res.Headers.Date);
      fimLocal=e.Fim.ToOffset(TimeSpan.FromHours(-3)).DateTime;
      if(editarFim)msg="Prazo atualizado!";
-     if(save)msg="Voto salvo!";
+     if(save && saved)await Confirmar();
    }catch{msg=editarFim?"Não foi possível confirmar o prazo. Atualize o painel.":save?"Não foi possível confirmar o voto. Confira o prazo e atualize.":"Confira o token e a conexão.";}
    finally{busy=false;}
  }
@@ -174,7 +197,7 @@ else {
    Slides.Clear();
    if(dados.Memoria.Length>0)Slides.Add(("Sempre em nossos corações",dados.Memoria));
    if(dados.Criancas.Length>0)Slides.Add(("Estrelinhas da ceia",dados.Criancas));
-   foreach(var c in dados.Categorias.Append(Final))Slides.Add((c,null));
+   foreach(var c in Ordenar(dados).Append(Final))Slides.Add((c,null));
    stage=-1;Next();
  }
  void Next(){stage++;reveal=false;}

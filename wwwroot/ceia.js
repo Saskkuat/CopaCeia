@@ -1,4 +1,5 @@
 let entrada=new URLSearchParams(location.hash.slice(1)).get("voto");
+function mostrarConfirmacao(dialog){dialog.showModal();}
 function baixar(nome,dados){
   const link=document.createElement("a");
   link.href=URL.createObjectURL(new Blob([JSON.stringify(dados,null,2)],{type:"application/json"}));
