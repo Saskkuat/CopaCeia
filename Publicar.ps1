@@ -65,8 +65,11 @@ function Test-Copa {
 }
 
 if ($MyInvocation.InvocationName -eq '.') { return }
-if ((git remote get-url --push origin) -ne "https://github.com/$repo.git" -or (git branch --show-current) -ne 'main') { throw 'Confira origin e a branch main.' }
-if (git diff --cached --name-only) { throw 'Ha arquivos preparados para commit. Revise-os antes de continuar.' }
+function Start-CopaPublish {
+$origin = Invoke-Checked git @('remote','get-url','--push','origin')
+$branch = Invoke-Checked git @('branch','--show-current')
+if ($origin -ne "https://github.com/$repo.git" -or $branch -ne 'main') { throw 'Confira origin e a branch main.' }
+if (Invoke-Checked git @('diff','--cached','--name-only')) { throw 'Ha arquivos preparados para commit. Revise-os antes de continuar.' }
 gh auth status --hostname github.com
 if ($LASTEXITCODE) { Invoke-Checked gh @('auth','login','--hostname','github.com','--web','--git-protocol','https','--scopes','workflow') }
 function Invoke-RemoteGit([string[]]$Options) {
@@ -134,3 +137,22 @@ foreach ($i in 1..18) {
     }
 }
 Write-Host "Verifique a publicacao em https://github.com/$repo/actions"
+}
+
+# A excecao vale apenas para esta pasta e os processos da publicacao.
+$oldCount = $env:GIT_CONFIG_COUNT
+$index = [int]$oldCount
+$keyVar = "GIT_CONFIG_KEY_$index"
+$valueVar = "GIT_CONFIG_VALUE_$index"
+$oldKey = [Environment]::GetEnvironmentVariable($keyVar)
+$oldValue = [Environment]::GetEnvironmentVariable($valueVar)
+try {
+    [Environment]::SetEnvironmentVariable($keyVar,'safe.directory')
+    [Environment]::SetEnvironmentVariable($valueVar,$PSScriptRoot.Replace('\','/'))
+    $env:GIT_CONFIG_COUNT = $index + 1
+    Start-CopaPublish
+} finally {
+    $env:GIT_CONFIG_COUNT = $oldCount
+    [Environment]::SetEnvironmentVariable($keyVar,$oldKey)
+    [Environment]::SetEnvironmentVariable($valueVar,$oldValue)
+}
