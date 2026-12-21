@@ -13,7 +13,7 @@ public partial class App : IDisposable
         ("Modo Avião","Quem é mais desligado."),
         ("Wi-Fi da Ceia","Quem fica mais grudado no celular."),
         ("Rei / Rainha dos Cacarecos","Quem mais comprou tranqueira online no ano."),
-        ("Prato de Ouro","Quem mais come no geral."),
+        ("Prato de Ouro","Quem mais come"),
         ("Desastre Natural","Quem é mais desastrado."),
         ("Detetive da Família","Quem descobre tudo primeiro, antes de todo mundo, e sabe de todas as fofocas."),
         ("Papagaio de Ouro","Quem mais fala e não deixa ninguém falar."),
@@ -21,8 +21,8 @@ public partial class App : IDisposable
         ("Melhor Risada","Quem fez todo mundo rir mais no ano.")
     ];
     static string Titulo(string cat) => cat==Final ? "Lenda da Ceia" : cat;
-    static string Descricao(string cat) => cat==Final ? "Quem foi o melhor no geral, somando tudo."
-        : Guia.FirstOrDefault(x=>x.Nome==cat).Texto ?? "";
+    static string Descricao(string cat,Evento? dados=null) => dados?.Descricoes?.GetValueOrDefault(cat) ?? (cat==Final ? "Quem foi o melhor no geral, somando tudo."
+        : Guia.FirstOrDefault(x=>x.Nome==cat).Texto ?? "");
     static IEnumerable<string> Ordenar(Evento d) => d.Categorias.OrderBy(c=>{
         var pos=Array.FindIndex(Guia,x=>x.Nome==c);
         return pos<0 ? int.MaxValue : pos;
@@ -81,6 +81,52 @@ public partial class App : IDisposable
               catch(System.Text.Json.JsonException){}
         }
     }
+    const string Memorial="Sempre em nossos corações", Infancia="Estrelinhas da ceia", Elenco="Conheça os candidatos";
+    string categoriaTexto="",texto="";
+    void EscolherTexto(ChangeEventArgs args){
+        categoriaTexto=args.Value?.ToString()??"";
+        texto=Descricao(categoriaTexto,e);
+        msg="";
+    }
+    async Task SalvarTexto(bool limpar){
+        if(await Gerir("descricao",categoriaTexto,null,limpar?null:texto.Trim())){
+            texto=Descricao(categoriaTexto,e);
+            msg="Descrição atualizada.";
+        }
+    }
+    bool animar=true;
+    string avisoSom="",pendente="";
+    int execucao;
+    Dictionary<string,string> sons=new();
+    async Task EscolherSom(string faixa,bool remover=false){
+        try{
+            var arquivoSom=await JS.InvokeAsync<string>("musicaLocal",faixa,remover);
+            if(arquivoSom=="")sons.Remove(faixa);else sons[faixa]=arquivoSom;
+        }catch(JSException){msg="Não consegui abrir o arquivo de áudio.";}
+    }
+    void PrepararSom(string faixa){
+        pendente=faixa;avisoSom="";execucao++;
+    }
+    void Abrir(){
+        abriu=true;
+        if(Slides[stage].Title==Elenco)PrepararSom("trompetes");
+    }
+    void Repetir()=>PrepararSom("trompetes");
+    async Task Parar(){
+        execucao++;pendente="";avisoSom="";
+        try{await JS.InvokeVoidAsync("pararTrilha");}catch(JSException){}
+    }
+    async Task SairPalco(){await Parar();stage=-1;busy=false;}
+    async Task Pular(){await Parar();busy=false;reveal=true;}
+    async Task Tocar(string faixa,int id){
+        string resultado;
+        try{resultado=await JS.InvokeAsync<string>("tocarTrilha",faixa);}
+        catch(JSException){resultado="erro";}
+        if(execucao!=id)return;
+        if(resultado=="erro")avisoSom="Não foi possível reproduzir a faixa. Você pode avançar manualmente ou escolher um arquivo local no painel.";
+        else if(faixa=="tambores" && resultado=="fim"){busy=false;reveal=true;}
+        StateHasChanged();
+    }
     Evento? palco;
     int destino=-1;
     string premio="";
@@ -98,17 +144,21 @@ public partial class App : IDisposable
         ["Papagaio de Ouro"]=new(new("🦜","Resumindo…"),new("🎙️","Áudio de 47 min")),
         ["Capa de Revista - Melhor Pijama"]=new(new("📸","Paparazzi, por favor!"),new("💅","Acordei assim")),
         ["Melhor Risada"]=new(new("🤣","Eu ia ficar sério"),new("🦭","Foca no assunto!")),
+        [Memorial]=new(new("🕊️","Sempre presente"),new("🤍","Saudade eterna")),
+        [Infancia]=new(new("🧸","Turma da bagunça"),new("🌟","Brilho da ceia")),
         [Final]=new(new("👑","Respeita a lenda!"),new("🏆","Já ensaiei o discurso"))
     };
     async Task Avancar(){
         if(destino>=0 || busy || stage+1>=Slides.Count)return;
         destino=stage+1;
         var final=Slides[destino].Title==Final;
-        await Task.Delay(750);
+        if(Slides[stage].Title==Elenco)await Parar();
+        if(animar)await Task.Delay(750);
         Next();
         StateHasChanged();
-        await Task.Delay(final?2300:1750);
+        if(animar)await Task.Delay(final?2300:1750);
         destino=-1;
+        if(Slides[stage].Title==Elenco)PrepararSom("trompetes");
     }
     async Task EnviarFigurinha(string lado){
         if(busy)return;
@@ -142,7 +192,7 @@ public partial class App : IDisposable
     ElementReference arquivo;
     bool fotoMemoria=true, fotoCriancas=true;
     bool ExibirRetrato(string[]? grupo) => grupo==null ||
-        (grupo==palco!.Memoria ? fotoMemoria : fotoCriancas);
+        (grupo==palco!.Memoria ? fotoMemoria : grupo!=palco.Criancas || fotoCriancas);
     async Task GuardarFotos()
     {
         try { await JS.InvokeVoidAsync("localStorage.setItem","ceia.retratos",
@@ -155,6 +205,11 @@ public partial class App : IDisposable
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if(pendente!=""){
+            var faixa=pendente;
+            pendente="";
+            _=Tocar(faixa,execucao);
+        }
         if(!firstRender)return;
         try {
             var op=await JS.InvokeAsync<string?>("localStorage.getItem","ceia.retratos");
@@ -187,9 +242,9 @@ public partial class App : IDisposable
         res.EnsureSuccessStatusCode();
         return await res.Content.ReadFromJsonAsync<Evento>() ?? throw new InvalidOperationException();
     }
-    async Task Gerir(string acao,string nome,Guid? alvo=null,string? imagem=null)
+    async Task<bool> Gerir(string acao,string nome,Guid? alvo=null,string? imagem=null)
     {
-        if(busy || e?.Admin!=true)return;
+        if(busy || e?.Admin!=true)return false;
         busy=true;copiado=null;
         try{
             e=await AdminRpc("gerir_ceia",JsonContent.Create(new {token=token.Trim(),acao,alvo,pessoa=nome.Trim(),imagem}));
@@ -197,7 +252,8 @@ public partial class App : IDisposable
             if(acao=="criar")novo="";
             if(acao=="memoria")homenagem="";
             if(acao=="criancas")crianca="";
-        } catch {msg="Não foi possível salvar. Confira o nome, possíveis duplicatas e a conexão.";}
+            return true;
+        } catch {msg="Não foi possível salvar. Confira os dados e a conexão.";return false;}
         finally{busy=false;}
     }
     Task Criar()=>Gerir("criar",novo);
@@ -236,7 +292,7 @@ public partial class App : IDisposable
         try{
             var d=await AdminRpc("rever_ceia",JsonContent.Create(new {token=token.Trim(),edicao=h.Id}));
             await JS.InvokeVoidAsync("baixar", $"Copa-{h.Ano}-{h.Id}.json",
-                new {h.Id,h.Criado,d.Ano,d.Fim,d.Categorias,d.Memoria,d.Criancas,d.Placar,d.Fotos,d.Figurinhas});
+                new {h.Id,h.Criado,d.Ano,d.Fim,d.Categorias,d.Memoria,d.Criancas,d.Placar,d.Fotos,d.Figurinhas,d.Descricoes});
         }catch{msg="Não foi possível baixar esta edição.";}
         finally{busy=false;}
     }

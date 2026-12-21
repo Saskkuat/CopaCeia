@@ -18,7 +18,7 @@ const guia=[
  ],
  [
   "Prato de Ouro",
-  "Quem mais come no geral."
+  "Quem mais come"
  ],
  [
   "Desastre Natural",
@@ -79,6 +79,8 @@ function renderizar(d,modo){
   el("cedula").hidden=!d.aberto;
   el("fim").textContent=d.aberto?"Vote em todas as categorias e salve no final.":"Votação encerrada.";
   const lista=categorias(d);
+  const lenda=el("descricao-final");
+  if(lenda)lenda.textContent=(d.descricoes||{})["Campeão da Ceia"]||"Quem vencer mais categorias leva o troféu.";
   const nomes=d.nomes.slice().sort((a,b)=>a.localeCompare(b,"pt-BR",{sensitivity:"base"}));
   if(!d.aberto || modo==="prazo")return;
   campos.clear();
@@ -87,7 +89,7 @@ function renderizar(d,modo){
   lista.forEach(([nome,pista],i)=>{
     const label=texto("label",(i+1)+". "+nome,grupo);
     label.className="categoria";
-    texto("span",pista,label);
+    texto("span",(d.descricoes||{})[nome]||pista,label);
     const select=texto("select","",label);
     select.required=true;
     select.add(new Option("Escolha alguém",""));

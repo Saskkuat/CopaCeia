@@ -27,6 +27,23 @@ create table if not exists ceia.figurinhas(
 );
 create table if not exists ceia.fotos(nome text primary key, foto text not null);
 alter table ceia.evento add column if not exists ano int not null default 2026;
+alter table ceia.evento add column if not exists descricoes jsonb not null default '{}';
+-- Corrige a edição ativa. Os arquivos históricos continuam como foram apresentados.
+do $$
+begin
+ if exists(select from ceia.evento where 'Brayan'=any(nomes)) then
+  if exists(select from ceia.evento where 'Bryan'=any(nomes)) then
+   raise exception 'Existem Brayan e Bryan. Confira os cadastros antes de aplicar a correção.';
+  end if;
+  update ceia.evento set nomes=array_replace(nomes,'Brayan','Bryan'),
+    memoria=array_replace(memoria,'Brayan','Bryan'),criancas=array_replace(criancas,'Brayan','Bryan');
+  update ceia.acesso set nome='Bryan' where not admin and nome='Brayan';
+  update ceia.fotos set nome='Bryan' where nome='Brayan';
+  update ceia.acesso a set votos=(select jsonb_object_agg(k,case when v='Brayan' then 'Bryan' else v end)
+   from jsonb_each_text(a.votos) x(k,v))
+   where not admin and exists(select from jsonb_each_text(a.votos) x where x.value='Brayan');
+ end if;
+end $$;
 create table if not exists ceia.historico(
  id bigint generated always as identity primary key, ano int not null,
  criado timestamptz not null default clock_timestamp(), dados jsonb not null
@@ -62,7 +79,7 @@ begin
   'eleitores',coalesce((select jsonb_agg(jsonb_build_object('id',id,'nome',coalesce(nome,''),'ativo',ativo,'codigo',convite,'votou',votos<>'{}'::jsonb) order by nome) from ceia.acesso where not admin),'[]'::jsonb),
   'figurinhas',coalesce((select jsonb_object_agg(lado||categoria,imagem) from ceia.figurinhas),'{}'::jsonb),
   'fotos',coalesce((select jsonb_object_agg(nome,foto) from ceia.fotos),'{}'::jsonb)
- ) else '{}'::jsonb end ||jsonb_build_object('versao',5,'admin',a.admin,'aberto',aberto,'votos',a.votos,
+ ) else '{}'::jsonb end ||jsonb_build_object('versao',6,'admin',a.admin,'aberto',aberto,'votos',a.votos,
  'show',a.admin and (not aberto or e.antecipado),'mostrar',mostrar,'placar',coalesce(placar,'[]'::jsonb));
  if a.admin then
   if not aberto and (select dados from ceia.historico where ano=e.ano order by id desc limit 1)
@@ -129,8 +146,18 @@ begin
  when 'renovar' then
   update ceia.acesso set convite=gen_random_uuid(),legado=false where id=alvo and not admin and ativo;
   if not found then raise exception 'Eleitor inexistente'; end if;
- when 'figurinhaE','figurinhaD' then
+ when 'descricao' then
   if n<>'Campeão da Ceia' and not exists(select from ceia.evento where n=any(categorias)) then
+   raise exception 'Categoria inválida';
+  end if;
+  if imagem is not null and length(btrim(imagem)) not between 1 and 280 then raise exception 'Descrição inválida'; end if;
+  if exists(select from ceia.evento where fim<=clock_timestamp()) then
+   perform public.copa(token,null);
+  end if;
+  update ceia.evento set descricoes=case when imagem is null then descricoes-n
+    else jsonb_set(descricoes,array[n],to_jsonb(btrim(imagem))) end where id=1;
+ when 'figurinhaE','figurinhaD' then
+  if n not in ('Campeão da Ceia','Sempre em nossos corações','Estrelinhas da ceia') and not exists(select from ceia.evento where n=any(categorias)) then
    raise exception 'Categoria inválida';
   end if;
   if exists(select from ceia.evento where fim<=clock_timestamp()) then
@@ -159,7 +186,7 @@ end $$;
 revoke all on function public.gerir_ceia(text,text,uuid,text,text) from public,authenticated;
 grant execute on function public.gerir_ceia(text,text,uuid,text,text) to anon;
 
-create or replace function public.versao_ceia() returns int language sql as $$select 5$$;
+create or replace function public.versao_ceia() returns int language sql as $$select 6$$;
 grant execute on function public.versao_ceia() to anon;
 
 create or replace function public.rever_ceia(token text, edicao bigint)

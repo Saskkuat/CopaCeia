@@ -64,43 +64,76 @@ async function lerFigurinha(id){
     throw Error("Arquivo grande");
   }finally{URL.revokeObjectURL(url);}
 }
-let audio;
-function drum(){
-  const ctx=audio||(audio=new (typeof AudioContext==="function"?AudioContext:window.webkitAudioContext)());
-  ctx.resume();
-  const out=ctx.createDynamicsCompressor();
-  out.connect(ctx.destination);
-  const noise=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate);
-  const data=noise.getChannelData(0);
-  for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
-  function strike(t,vol,tail,frequency,metal=false){
-    const g=ctx.createGain();
-    g.gain.setValueAtTime(.0001,t);
-    g.gain.exponentialRampToValueAtTime(vol,t+.002);
-    g.gain.exponentialRampToValueAtTime(.0001,t+tail);
-    g.connect(out);
-    if(frequency){
-      const osc=ctx.createOscillator();
-      osc.frequency.setValueAtTime(frequency*1.5,t);
-      osc.frequency.exponentialRampToValueAtTime(frequency,t+.035);
-      osc.connect(g);osc.start(t);osc.stop(t+tail);
-    }else{
-      const src=ctx.createBufferSource(),filter=ctx.createBiquadFilter();
-      src.buffer=noise;
-      filter.type=metal?"highpass":"bandpass";
-      filter.frequency.value=metal?5500:2400+Math.random()*850;
-      filter.Q.value=.6;
-      src.connect(filter).connect(g);src.start(t,metal?0:Math.random());src.stop(t+tail);
+
+// Só inicializa o YouTube durante a apresentação. Os arquivos locais ficam nesta aba.
+const videosCeia={trompetes:"HtKsV-HO82U",tambores:"ONuXhwk3BF0"};
+const faixasLocais=new Map();
+let encerrarFaixa=null, apiVideo;
+function musicaLocal(faixa,remover){
+  const input=document.getElementById(faixa);
+  const f=input.files[0];
+  if(!remover && !f)return faixasLocais.get(faixa)?.nome||"";
+  const antiga=faixasLocais.get(faixa);
+  if(antiga)URL.revokeObjectURL(antiga.url);
+  faixasLocais.delete(faixa);
+  input.value="";
+  if(remover)return "";
+  faixasLocais.set(faixa,{url:URL.createObjectURL(f),nome:f.name});
+  return f.name;
+}
+function carregarYouTube(){
+  if(window.YT && YT.Player)return Promise.resolve();
+  if(!apiVideo)apiVideo=new Promise((ok,fail)=>{
+    const script=document.createElement("script");
+    const tempo=setTimeout(fail,12000);
+    window.onYouTubeIframeAPIReady=()=>{clearTimeout(tempo);ok();};
+    script.src="https://www.youtube.com/iframe_api";
+    script.onerror=fail;
+    document.head.appendChild(script);
+  }).catch(err=>{apiVideo=null;throw err;});
+  return apiVideo;
+}
+function pararTrilha(){if(encerrarFaixa)encerrarFaixa("parado");}
+function tocarTrilha(faixa){
+  pararTrilha();
+  const host=document.getElementById("trilha");
+  if(!host || !videosCeia[faixa])return "erro";
+  return new Promise(resolve=>{
+    let player,audio,finalizado=false;
+    const fim=motivo=>{
+      if(finalizado)return;
+      finalizado=true;
+      encerrarFaixa=null;
+      if(audio)audio.pause();
+      if(player)player.destroy();
+      host.replaceChildren();
+      resolve(motivo);
+    };
+    encerrarFaixa=fim;
+    const local=faixasLocais.get(faixa);
+    if(local){
+      audio=new Audio(local.url);
+      audio.controls=true;
+      audio.onended=()=>fim("fim");
+      audio.onerror=()=>fim("erro");
+      host.appendChild(audio);
+      audio.play().catch(()=>{ /* O controle nativo permite iniciar manualmente. */ });
+      return;
     }
-  }
-  const start=ctx.currentTime+.025;
-  for(let i=0;i<58;i++){
-    const p=i/58,t=start+i*.058+Math.random()*.004;
-    const v=(.11+.46*p*p)*(i%4===0?1:.65+Math.random()*.2);
-    strike(t,v,.22,0);strike(t,v*.43,.16,i%2?172:187);
-    strike(t+.022,v*.23,.095,0);
-  }
-  const end=start+3.4;
-  strike(end,.8,.75,78);strike(end,.66,1.9,0,true);
-  [523,659,784,1046].forEach((f,i)=>strike(end+i*.085,.115,1.2,f));
+    host.textContent="Carregando vídeo…";
+    carregarYouTube().then(()=>{
+      if(finalizado)return;
+      const alvo=document.createElement("div");
+      host.replaceChildren(alvo);
+      player=new YT.Player(alvo,{
+        videoId:videosCeia[faixa],width:356,height:200,
+        playerVars:{playsinline:1,controls:1,origin:location.origin},
+        events:{
+          onReady:ev=>{if(!finalizado)ev.target.playVideo();},
+          onStateChange:ev=>{if(ev.data===YT.PlayerState.ENDED)fim("fim");},
+          onError:()=>fim("erro")
+        }
+      });
+    }).catch(()=>fim("erro"));
+  });
 }

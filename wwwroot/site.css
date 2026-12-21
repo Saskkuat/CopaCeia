@@ -42,9 +42,10 @@ article h1{font:italic 500 clamp(23px,3.5vw,52px)/1.1 Georgia;margin:2vh auto}
 @keyframes brilho{from{text-shadow:0 4px 0 #71341f}to{text-shadow:0 4px 0 #71341f,0 0 32px #ffca475e}}
 .drum{margin:120px auto 24px;width:164px;height:88px;position:relative;background:repeating-linear-gradient(65deg,#c63937 0 22px,#ffda81 23px 27px,#8a1e2c 28px 49px);border-radius:0 0 50% 50% / 0 0 24% 24%;border-bottom:10px solid #e7a947;box-shadow:0 20px 22px #001d1e66}
 .drum:before{content:"";position:absolute;inset:-22px 0 auto;height:36px;border-radius:50%;background:#fff1c9;border:6px solid #ecb458}
-.drum b,.drum i{position:absolute;bottom:100%;left:34%;width:9px;height:108px;background:linear-gradient(90deg,#ffedac,#ce8038);border-radius:9px;transform-origin:50% 0;translate:-56px 19px;animation:batida .116s infinite alternate}
-.drum i{left:62%;translate:56px 19px;animation-delay:-.116s;scale:-1 1}
+.drum b,.drum i{position:absolute;bottom:100%;left:34%;width:9px;height:108px;background:linear-gradient(90deg,#ffedac,#ce8038);border-radius:9px;transform-origin:50% 0;margin-left:-56px;margin-bottom:-19px;animation:batida .116s infinite alternate}
+.drum i{left:62%;margin-left:56px;animation-name:batida-direita;animation-delay:-.116s}
 .drum b:after,.drum i:after{content:"";position:absolute;bottom:-6px;left:-3px;width:15px;height:19px;border-radius:50%;background:#ffe3a2}
+@keyframes batida-direita{from{transform:rotate(32deg)}to{transform:rotate(67deg)}}
 @keyframes batida{from{transform:rotate(-32deg)}to{transform:rotate(-67deg)}}
 .andamento{position:sticky;top:6px;z-index:1;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;padding:12px 16px;background:#093b33;box-shadow:0 6px 18px #00181255;border:1px solid #ceaa62;border-radius:16px;font-size:clamp(13px,3vw,16px)}
 .andamento strong{display:block;color:#ffdc89;font-size:1.3em;font-variant-numeric:tabular-nums}
@@ -92,8 +93,7 @@ body:has(.cortinas),body:has(article){overflow:hidden}
 .primeira-cena button{animation-delay:1.8s;animation-duration:.6s}
 @keyframes entrada{from{opacity:0;visibility:hidden}to{opacity:1;visibility:visible}}
 @media(prefers-reduced-motion:reduce){
-  *,*:before,*:after{animation:none!important}
-  .cortinas.abertas{display:none}
+  body:before,article:after,.decoracao .adesivo,dialog[open]{animation:none!important}
 }
 .opcao{display:flex;gap:10px;align-items:center;justify-content:center}
 .opcao input{margin:0;width:22px;height:22px;accent-color:#cc9e46}
@@ -158,4 +158,23 @@ body:has(.cortinas),body:has(article){overflow:hidden}
 @media(prefers-reduced-motion:reduce){
  .decoracao .adesivo{transition:none}
  .passagem .veludo{translate:0 0}
+}
+.sem-efeitos *,.sem-efeitos *:before,.sem-efeitos *:after{animation:none!important;transition:none!important}
+.sem-efeitos .cortinas.abertas{display:none}
+textarea{display:block;width:100%;margin-top:10px;padding:12px;border-radius:10px;font:inherit;background:#fff8e9;color:#123c32}
+.elenco{display:grid;grid-template-columns:repeat(auto-fit,minmax(clamp(105px,11vw,175px),1fr));gap:2vh 1vw;max-width:1440px;margin:2vh auto}
+.elenco .winner{animation:desfile .65s calc(1.5s + var(--ordem)*.15s) backwards}
+.elenco .winner h2{font:600 clamp(17px,1.5vw,25px)/1.12 Georgia;margin:7px 0;animation:none}
+.elenco .winner img,.elenco .inicial{display:block;width:clamp(68px,9vh,108px);aspect-ratio:1;margin:auto;border-radius:50%;border:2px solid #f7cc77}
+.elenco .inicial{display:grid;place-items:center;background:radial-gradient(ellipse at top,#a72839,#420a1a);color:#ffdc89;font:italic bold 36px Georgia}
+@keyframes desfile{from{opacity:0;transform:translateY(25px) scale(.75)}to{opacity:1;transform:none}}
+#trilha{margin:12px auto;max-width:100%}
+#trilha iframe,#trilha audio{max-width:100%;border:0}
+#trilha iframe{display:block;margin:auto;height:200px;border-radius:12px}
+@media(min-width:1150px){
+ article:has(.elenco){padding:1vh 3vw}
+ article:has(.elenco):before{display:none}
+ article:has(.elenco) h1{margin:1vh auto}
+ article:has(.elenco) .winner img,article:has(.elenco) .inicial{width:clamp(56px,7vh,90px)}
+ article:has(.elenco) .elenco{grid-template-columns:repeat(9,1fr);gap:1vh}
 }
