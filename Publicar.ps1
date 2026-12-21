@@ -67,12 +67,12 @@ function Get-Migration([string]$Folder) {
     $base = Get-Content setup.sql -Raw -Encoding UTF8
     (Get-Content migrar.sql -Raw -Encoding UTF8).Replace('-- ESTRUTURA',$base).Replace('-- VINCULOS',($links -join [Environment]::NewLine))
 }
-function Test-Copa {
+function Get-CopaVersion {
     try {
         $reply = Invoke-RestMethod "$url/rest/v1/rpc/versao_ceia" -Method Post -Headers @{apikey=$key} -ContentType 'application/json' -Body '{}' -TimeoutSec 15
-        return ($reply -eq 3)
+        return [int]$reply
     } catch {
-        if ($_.Exception.Response.StatusCode -eq 404) { return $false }
+        if ($_.Exception.Response.StatusCode -eq 404) { return 0 }
         throw
     }
 }
@@ -118,20 +118,25 @@ if ($url -notmatch '^https://[a-z0-9]+\.supabase\.co$' -or $key -cnotmatch '^sb_
 $ref = ([uri]$url).Host.Split('.')[0]
 $folder = "$PSScriptRoot/.private/$ref"
 New-Item -ItemType Directory -Force -Path $folder | Out-Null
-$novo = !(Test-Path "$folder/instalar.sql")
+$versao = Get-CopaVersion
+$novo = $versao -eq 0 -and !(Test-Path "$folder/instalar.sql")
 if ($novo) {
     if (Test-Path "$folder/eleitores.csv") { throw 'CSV existente sem SQL. Preserve os tokens e revise a pasta privada.' }
     New-Setup $folder
 }
-if (!(Test-Copa)) {
+if ($versao -lt 4) {
     Start-Process "https://supabase.com/dashboard/project/$ref/sql/new"
-    $sql = Get-Migration $folder
+    if ($versao -eq 3) {
+        $sql = "begin;`n" + (Get-Content setup.sql -Raw -Encoding UTF8) + "`ncommit;"
+    } else {
+        $sql = Get-Migration $folder
+    }
     if ($novo) { $sql = [IO.File]::ReadAllText("$folder/instalar.sql",$utf8).Replace('commit;','') + [Environment]::NewLine + $sql.Substring(6) }
     Set-Clipboard -Value $sql
     Write-Host 'SQL copiado. Cole com Ctrl+V no SQL Editor do projeto, clique Run e aguarde Success antes de voltar aqui.'
     do {
         if ((Read-Host 'Enter para testar a conexao ou S para sair') -eq 's') { return }
-    } until (Test-Copa)
+    } until ((Get-CopaVersion) -ge 4)
 }
 Write-Host "Banco validado. Guarde em privado: $folder/eleitores.csv"
 [IO.File]::WriteAllText("$PSScriptRoot/wwwroot/appsettings.json",(@{Url=$url;Key=$key}|ConvertTo-Json),$utf8)

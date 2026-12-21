@@ -57,22 +57,41 @@ else {
  <p>@(e.Aberto?"Até":"Encerrada em") @e.Fim.ToOffset(TimeSpan.FromHours(-3)).ToString("dd/MM/yyyy HH:mm") · Brasília</p>
  @if(e.Admin && !Demo){
  <details>
- <summary>Eleitores · @Eleitores.Count(x=>x.Votou) de @Eleitores.Length votaram</summary>
+ <summary>Eleitores · @Eleitores.Count(x=>x.Ativo && x.Votou) de @Eleitores.Count(x=>x.Ativo) ativos votaram</summary>
  <p>O link permite votar e alterar o voto. Compartilhe em particular.</p>
  <label>Novo eleitor<input placeholder="Nome completo" maxlength="80" @bind="novo" /></label>
  <button disabled="@busy" @onclick="Criar">Gerar token</button>
  <button class="light" disabled="@busy" @onclick="()=>Enviar(false)">Atualizar situação</button>
- @foreach(var item in Eleitores){
+ @foreach(var item in Eleitores.OrderByDescending(x=>x.Ativo)){
  <details class="person" @key="item.Id">
- <summary>@item.Nome · @(item.Votou?"✓ Votou":"Pendente")</summary>
+ <summary>@item.Nome · @(!item.Ativo?"Desativado":item.Votou?"✓ Votou":"Pendente")</summary>
+ @if(item.Ativo){
  <label>Eleitor vinculado<input @bind="item.Nome" maxlength="80" /></label>
  <button disabled="@busy" @onclick='()=>Gerir("vincular",item.Nome,item.Id)'>Salvar vínculo</button>
  <label>Token<input readonly value="@item.Codigo" /></label>
  <label>Link individual<input readonly value="@Link(item)" /></label>
  <button class="light" @onclick="()=>Copiar(item)">@(copiado==item.Id?"✓ Link copiado":"Copiar link")</button>
  <button disabled="@busy" class="back" @onclick="()=>Renovar(item)">Renovar token</button>
+ <button disabled="@busy" @onclick="()=>Desativar(item)">Desativar acesso à votação</button>
+ }else{
+ <p>Token e link desativados. @(item.Votou?"O voto anterior continua válido.":"")</p>
+ <button disabled="@busy" class="light" @onclick='()=>Gerir("reativar",item.Nome,item.Id)'>Reativar com novo token</button>
+ }
  </details>
  }
+ </details>
+ <details><summary>Homenageados e crianças</summary>
+ <p>Adicione um nome à apresentação sem criar um token. Para usar uma foto já cadastrada, escolha o nome da lista.</p>
+ <datalist id="nomes">@foreach(var n in Pessoas){<option value="@n"></option>}</datalist>
+ <h3>Em memória</h3>
+ <p>@string.Join(" · ",e.Memoria)</p>
+ <label>Nome do homenageado<input list="nomes" maxlength="80" @bind="homenagem" @bind:event="oninput" /></label>
+ <button disabled="@(busy || string.IsNullOrWhiteSpace(homenagem))" @onclick='()=>Gerir("memoria",homenagem)'>Adicionar homenagem</button>
+ <h3>Crianças</h3>
+ <p>@string.Join(" · ",e.Criancas)</p>
+ <label>Nome da criança<input list="nomes" maxlength="80" @bind="crianca" @bind:event="oninput" /></label>
+ <button disabled="@(busy || string.IsNullOrWhiteSpace(crianca))" @onclick='()=>Gerir("criancas",crianca)'>Adicionar criança</button>
+ <p role="status">@msg</p>
  </details>
  <details><summary>Fotos da premiação</summary>
  <p>Escolha um nome para enviar ou trocar a foto. O mesmo retrato pode aparecer nas categorias e nas homenagens.</p>
@@ -121,7 +140,7 @@ else {
  </form></details>
  }
  @if(e.Show){<button disabled="@busy" @onclick="()=>Start(e)">🏆 Iniciar premiação</button>}
- @if(e.Mostrar){
+ @if(e.Admin && e.Mostrar){
  <details><summary>@(e.Aberto?"Parciais":"Resultado final")</summary>
  @foreach(var cat in Ordenar(e).Append(Final)){
  <h3>@Titulo(cat)</h3>
@@ -141,7 +160,7 @@ else {
  <span>@Descricao(cat)</span>
  <select required value="@e.Votos.GetValueOrDefault(cat)" @onchange="a=>Change(cat,a.Value?.ToString())">
  <option value="">Escolha alguém</option>
- @foreach(var name in e.Nomes){<option value="@name">@name</option>}
+ @foreach(var name in candidatos){<option value="@name">@name</option>}
  </select></label>
  }
  <div class="lenda"><strong>🏆 @(e.Categorias.Length+1). @Titulo(Final)</strong>
@@ -177,7 +196,7 @@ else {
  record Linha(string Categoria,string Nome,int Total);
  record Evento(bool Admin,bool Aberto,bool Show,bool Mostrar,DateTimeOffset Fim,string[] Categorias,string[] Nomes,string[] Memoria,string[] Criancas,Dictionary<string,string> Votos,Linha[] Placar,int Ano=2026,Eleitor[]? Eleitores=null,Dictionary<string,string>? Fotos=null,Edicao[]? Historico=null);
  List<(string Title,string[]? Names)> Slides=new();
- void Exit(){palco=e=null;pessoa=novo=token=msg="";copiado=null;Slides.Clear();saved=false;}
+ void Exit(){palco=e=null;homenagem=crianca=pessoa=novo=token=msg="";copiado=null;Slides.Clear();saved=false;}
  void Change(string cat,string? name){
    saved=false;msg="";
    if(string.IsNullOrEmpty(name)) e!.Votos.Remove(cat);
@@ -186,6 +205,7 @@ else {
  void Ensaio(bool admin){
    string[] cats=Guia.Select(x=>x.Nome).ToArray();
    string[] names=["Ana","Beto","Clara"];
+   candidatos=names;
    e=new(admin,true,admin,true,DateTimeOffset.UtcNow.AddHours(1),cats,names,["Vó Rosa"],["Duda","Leo"],new(),cats.Select((c,i)=>new Linha(c,names[i%3],4)).Append(new Linha(Final,"Ana",4)).ToArray());
    Sincronizar(null);
  }
@@ -205,6 +225,7 @@ else {
      res.EnsureSuccessStatusCode();
      e=await res.Content.ReadFromJsonAsync<Evento>();
      saved=e!.Votos.Count>0;
+     candidatos=OrdenarNomes(e.Nomes);
      Sincronizar(res.Headers.Date);
      fimLocal=e.Fim.ToOffset(TimeSpan.FromHours(-3)).DateTime;
      if(editarFim)msg="Prazo atualizado!";

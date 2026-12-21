@@ -78,18 +78,8 @@ function renderizar(d,modo){
   el("painel").hidden=false;
   el("cedula").hidden=!d.aberto;
   el("fim").textContent=d.aberto?"Vote em todas as categorias e salve no final.":"Votação encerrada.";
-  const linhas=el("linhas");
-  linhas.textContent="";
-  el("parciais").hidden=!d.mostrar;
   const lista=categorias(d);
-  if(d.mostrar){
-    for(const [cat] of lista.concat([["Campeão da Ceia"]])){
-      const final=cat==="Campeão da Ceia";
-      texto("h3",final?"Lenda da Ceia":cat,linhas);
-      for(const x of d.placar.filter(x=>x.categoria===cat))
-        texto("div",x.nome+" · "+x.total+(final?" vitória(s)":""),linhas);
-    }
-  }
+  const nomes=d.nomes.slice().sort((a,b)=>a.localeCompare(b,"pt-BR",{sensitivity:"base"}));
   if(!d.aberto || modo==="prazo")return;
   campos.clear();
   const grupo=el("campos");
@@ -101,7 +91,7 @@ function renderizar(d,modo){
     const select=texto("select","",label);
     select.required=true;
     select.add(new Option("Escolha alguém",""));
-    for(const pessoa of d.nomes)select.add(new Option(pessoa,pessoa));
+    for(const pessoa of nomes)select.add(new Option(pessoa,pessoa));
     select.value=d.votos[nome]||"";
     select.onchange=()=>{el("aviso").textContent="";progresso();};
     campos.set(nome,select);

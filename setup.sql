@@ -3,7 +3,7 @@ revoke all on schema ceia from public,anon,authenticated;
 create table if not exists ceia.evento(
  id int primary key check(id=1),
  fim timestamptz not null,
- parcial boolean not null default true,
+ parcial boolean not null default false,
  antecipado boolean not null default true,
  categorias text[] not null,
  nomes text[] not null default '{}',
@@ -17,6 +17,9 @@ alter table ceia.acesso add column if not exists id uuid default gen_random_uuid
 alter table ceia.acesso add column if not exists nome text;
 alter table ceia.acesso add column if not exists convite uuid unique;
 alter table ceia.acesso add column if not exists legado boolean not null default true;
+alter table ceia.acesso add column if not exists ativo boolean not null default true;
+alter table ceia.evento alter column parcial set default false;
+update ceia.evento set parcial=false where parcial;
 create unique index if not exists nome_eleitor on ceia.acesso(lower(nome)) where not admin;
 create table if not exists ceia.fotos(nome text primary key, foto text not null);
 alter table ceia.evento add column if not exists ano int not null default 2026;
@@ -28,7 +31,7 @@ create or replace function public.copa(token text, escolha jsonb default null)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare e ceia.evento; a ceia.acesso; aberto boolean; mostrar boolean; placar jsonb; resultado jsonb;
 begin
- select * into a from ceia.acesso where (legado and chave=sha256(convert_to(token,'UTF8'))) or (not admin and convite::text=token) for update;
+ select * into a from ceia.acesso where ativo and ((legado and chave=sha256(convert_to(token,'UTF8'))) or (not admin and convite::text=token)) for update;
  if not found then raise exception 'Token inválido'; end if;
  select * into strict e from ceia.evento where id=1 for share;
  if escolha is not null then
@@ -39,7 +42,7 @@ begin
   update ceia.acesso set votos=escolha where chave=a.chave returning * into a;
  end if;
  aberto:=clock_timestamp()<e.fim;
- mostrar:=(a.admin and (not aberto or e.antecipado)) or (aberto and e.parcial);
+ mostrar:=a.admin and (not aberto or e.antecipado);
  if mostrar then
   with contagem as (
     select x.key categoria,x.value nome,count(*) total from ceia.acesso b cross join lateral jsonb_each_text(b.votos) x
@@ -52,9 +55,9 @@ begin
   ) select jsonb_agg(l order by total desc,nome) into placar from linhas l;
  end if;
  resultado:=to_jsonb(e)||case when a.admin then jsonb_build_object(
-  'eleitores',coalesce((select jsonb_agg(jsonb_build_object('id',id,'nome',coalesce(nome,''),'codigo',convite,'votou',votos<>'{}'::jsonb) order by nome) from ceia.acesso where not admin),'[]'::jsonb),
+  'eleitores',coalesce((select jsonb_agg(jsonb_build_object('id',id,'nome',coalesce(nome,''),'ativo',ativo,'codigo',convite,'votou',votos<>'{}'::jsonb) order by nome) from ceia.acesso where not admin),'[]'::jsonb),
   'fotos',coalesce((select jsonb_object_agg(nome,foto) from ceia.fotos),'{}'::jsonb)
- ) else '{}'::jsonb end ||jsonb_build_object('versao',3,'admin',a.admin,'aberto',aberto,'votos',a.votos,
+ ) else '{}'::jsonb end ||jsonb_build_object('versao',4,'admin',a.admin,'aberto',aberto,'votos',a.votos,
  'show',a.admin and (not aberto or e.antecipado),'mostrar',mostrar,'placar',coalesce(placar,'[]'::jsonb));
  if a.admin then
   if not aberto and (select dados from ceia.historico where ano=e.ano order by id desc limit 1)
@@ -95,6 +98,23 @@ begin
  if not found then raise exception 'Acesso restrito'; end if;
  if n is null or length(n) not between 1 and 80 then raise exception 'Nome inválido'; end if;
  case acao
+ when 'desativar','reativar' then
+  update ceia.acesso set ativo=(acao='reativar'),legado=false,
+   convite=case when acao='reativar' then gen_random_uuid() else null end
+   where id=alvo and not admin and ativo=(acao='desativar');
+  if not found then raise exception 'Acesso já atualizado ou inexistente'; end if;
+ when 'memoria','criancas' then
+  if exists(select from ceia.evento where fim<=clock_timestamp()) then
+   perform public.copa(token,null);
+  end if;
+  select coalesce((select x from ceia.evento e cross join lateral unnest(e.nomes) t(x)
+    where lower(x)=lower(n) limit 1),n) into n;
+  update ceia.evento set
+   memoria=case when acao='memoria' then array_append(memoria,n) else memoria end,
+   criancas=case when acao='criancas' then array_append(criancas,n) else criancas end
+   where id=1 and not exists(select from unnest(case when acao='memoria' then memoria else criancas end) t(x)
+     where lower(x)=lower(n));
+  if not found then raise exception 'Nome já cadastrado'; end if;
  when 'criar' then
   insert into ceia.acesso(chave,nome,convite,legado)
    values(sha256(convert_to(gen_random_uuid()::text,'UTF8')),n,gen_random_uuid(),false);
@@ -102,7 +122,7 @@ begin
   update ceia.acesso set nome=n where id=alvo and not admin;
   if not found then raise exception 'Eleitor inexistente'; end if;
  when 'renovar' then
-  update ceia.acesso set convite=gen_random_uuid(),legado=false where id=alvo and not admin;
+  update ceia.acesso set convite=gen_random_uuid(),legado=false where id=alvo and not admin and ativo;
   if not found then raise exception 'Eleitor inexistente'; end if;
  when 'foto' then
   if exists(select from ceia.evento where fim<=clock_timestamp()) then
@@ -121,7 +141,7 @@ end $$;
 revoke all on function public.gerir_ceia(text,text,uuid,text,text) from public,authenticated;
 grant execute on function public.gerir_ceia(text,text,uuid,text,text) to anon;
 
-create or replace function public.versao_ceia() returns int language sql as $$select 3$$;
+create or replace function public.versao_ceia() returns int language sql as $$select 4$$;
 grant execute on function public.versao_ceia() to anon;
 
 create or replace function public.rever_ceia(token text, edicao bigint)

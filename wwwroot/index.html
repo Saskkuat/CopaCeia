@@ -15,30 +15,36 @@
  const hash=location.hash;
  const link=document.getElementById('leve');
  link.href='leve.html'+hash;
- const mobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
- const permitirLeve=mobile && !new URLSearchParams(location.search).has("painel");
- if(mobile && hash.indexOf('#voto=')===0){ location.replace(link.href);return; }
- function aviso(texto){
-   const estado=document.getElementById('estado');
-   if(estado)estado.textContent=texto;
- }
+ const estado=document.getElementById("estado");
  const espera=setTimeout(()=>{
-   if(permitirLeve && document.getElementById('inicio'))location.replace(link.href);
-   else aviso('O painel ainda está carregando. Você já pode votar na versão leve.');
+   estado.textContent="O painel continua carregando. Se preferir, abra a votação leve.";
  },15000);
- function falha(){
+ function falha(texto,erro){
    clearTimeout(espera);
-   if(permitirLeve && document.getElementById('inicio')){location.replace(link.href);return;}
-   aviso('O painel não carregou. Use a votação leve ou tente novamente.');
+   estado.textContent=texto;
+   if(erro)console.error(erro);
  }
- window.addEventListener("unhandledrejection",falha);
- window.addEventListener("error",falha);
- if(typeof WebAssembly==='undefined'){falha();return;}
- function carregar(url,proximo){
-   const js=document.createElement('script');
-   js.src=url;js.onload=proximo;js.onerror=falha;
-   document.head.appendChild(js);
+ if(typeof WebAssembly==="undefined"){
+   falha("WebAssembly indisponível. Abra o link no Chrome ou Safari atualizado.");
+   return;
  }
- carregar('ceia.js?v=BUILD_ID',()=>carregar('_framework/blazor.webassembly.js?v=BUILD_ID',()=>{}));
+ function carregar(url){
+   return new Promise((ok,erro)=>{
+     const js=document.createElement("script");
+     js.setAttribute("autostart","false");
+     js.src=url;
+     js.onload=ok;
+     js.onerror=()=>erro(new Error("Falha ao baixar "+url));
+     document.head.appendChild(js);
+   });
+ }
+ carregar("ceia.js?v=BUILD_ID")
+   .then(()=>carregar("_framework/blazor.webassembly.js?v=BUILD_ID"))
+   .then(()=>{
+     estado.textContent="Carregando os arquivos do painel…";
+     return Blazor.start();
+   })
+   .then(()=>clearTimeout(espera))
+   .catch(erro=>falha("Falha ao iniciar o painel ("+erro.name+"). Tente novamente no navegador do celular ou abra a votação leve.",erro));
 })();
 </script></body></html>

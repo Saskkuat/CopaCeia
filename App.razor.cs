@@ -89,10 +89,14 @@ public partial class App : IDisposable
         public string Nome {get;set;} = "";
         public string Codigo {get;set;} = "";
         public bool Votou {get;set;}
+        public bool Ativo {get;set;}=true;
     }
 
     [Inject] NavigationManager Nav {get;set;} = null!;
-    string novo="", pessoa="";
+    string novo="", pessoa="", homenagem="", crianca="";
+    string[] candidatos=[];
+    static string[] OrdenarNomes(string[] nomes)=>nomes.OrderBy(n=>n,
+        StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("pt-BR"),true)).ToArray();
     Guid? copiado;
     ElementReference arquivo;
     bool fotoMemoria=true, fotoCriancas=true;
@@ -150,10 +154,19 @@ public partial class App : IDisposable
             e=await AdminRpc("gerir_ceia",JsonContent.Create(new {token=token.Trim(),acao,alvo,pessoa=nome.Trim(),imagem}));
             msg=acao=="foto"?"Foto atualizada.":"Cadastro atualizado.";
             if(acao=="criar")novo="";
+            if(acao=="memoria")homenagem="";
+            if(acao=="criancas")crianca="";
         } catch {msg="Não foi possível salvar. Confira o nome, possíveis duplicatas e a conexão.";}
         finally{busy=false;}
     }
     Task Criar()=>Gerir("criar",novo);
+    async Task Desativar(Eleitor item)
+    {
+        try{
+            if(await JS.InvokeAsync<bool>("confirm",$"Desativar o token e o link de {item.Nome}? A lista de candidatos e os votos já registrados serão preservados."))
+                await Gerir("desativar",item.Nome,item.Id);
+        }catch(JSException){msg="Não foi possível confirmar a desativação.";}
+    }
     async Task Renovar(Eleitor item)
     {
         try {
