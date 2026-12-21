@@ -60,7 +60,41 @@ dialog{background:#fff5df;color:#123e32;width:min(90vw,425px);padding:28px;borde
 dialog::backdrop{background:#001b18cc;backdrop-filter:blur(4px)}
 dialog>span{display:inline-block;background:#145345;color:#ffe6ad;border-radius:50%;width:62px;font:bold 36px/62px system-ui}
 dialog[open]{animation:reveal .35s ease-out}
-@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important}}
+body:has(.cortinas),body:has(article){overflow:hidden}
+.cortinas{position:fixed;inset:0;z-index:5;display:grid;place-items:center;overflow:hidden;isolation:isolate}
+.veludo{
+  position:absolute;inset:0 auto 0 0;width:calc(50% + 1px);z-index:-1;
+  background:
+    linear-gradient(180deg,#180008c9,transparent 18%,transparent 73%,#250006b3),
+    radial-gradient(ellipse at 95% 45%,#ff604933,transparent 76%),
+    repeating-linear-gradient(90deg,#37000e 0%,#730017 3%,#bb0922 7%,#da1b31 9%,#870018 13%,#45000d 16%,#630016 18%,#a50a22 21%,#37000e 25%);
+  box-shadow:inset -7px 0 16px #26000bd9,0 0 26px #100006;
+}
+.veludo:after{content:"";position:absolute;inset:0 4px 4vh 0;border-right:3px double #e8b258;border-bottom:6px double #e8b258}
+.veludo.direita{left:auto;right:0;transform:scaleX(-1);transform-origin:center}
+.bora{
+  width:clamp(144px,24vmin,230px);aspect-ratio:1;border-radius:50%;
+  font:italic bold clamp(30px,5vmin,48px) Georgia;color:#fff2bd;
+  border:4px double #ffe096;background:radial-gradient(circle at 40% 25%,#20624e,#052e27 76%);
+  box-shadow:0 0 0 6px #5b270f,0 0 0 8px #e1ac4c,0 18px 48px #200006de;
+  transition:transform .25s;
+}
+.bora:before,.bora:after{content:"✦";display:block;font:normal 20px Georgia;color:#f6ca70;margin:6px}
+.bora:is(:hover,:focus-visible){transform:scale(1.06);outline-offset:12px}
+.sair-palco{position:absolute;bottom:3vh;background:#34000ac9;color:#fff3d0;width:auto;font-size:14px}
+.cortinas.abertas{pointer-events:none}
+.abertas .veludo{animation:abrir-esquerda 2.35s cubic-bezier(.55,.02,.19,1) both}
+.abertas .direita{animation-name:abrir-direita}
+@keyframes abrir-esquerda{to{transform:translateX(-105%) scaleX(.6)}}
+@keyframes abrir-direita{to{transform:translateX(105%) scaleX(-.6)}}
+.primeira-cena:before,.primeira-cena>*{animation:entrada 1.45s .85s both}
+.primeira-cena .winner{animation:none}
+.primeira-cena button{animation-delay:1.8s;animation-duration:.6s}
+@keyframes entrada{from{opacity:0;visibility:hidden}to{opacity:1;visibility:visible}}
+@media(prefers-reduced-motion:reduce){
+  *,*:before,*:after{animation:none!important}
+  .cortinas.abertas{display:none}
+}
 .opcao{display:flex;gap:10px;align-items:center;justify-content:center}
 .opcao input{margin:0;width:22px;height:22px;accent-color:#cc9e46}
 .retratos{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}

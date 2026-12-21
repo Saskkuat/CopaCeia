@@ -28,7 +28,18 @@ else if (stage>=0)
  var slide=Slides[stage];
  var top=palco!.Placar.Where(x=>x.Categoria==slide.Title).OrderByDescending(x=>x.Total).ToArray();
  var nomes=slide.Names ?? top.TakeWhile(x=>x.Total==top[0].Total).Select(x=>x.Nome).ToArray();
- <article @key="stage">
+ @if(stage==0){
+ <div class="cortinas @(abriu ? "abertas" : "")">
+ <div class="veludo esquerda" aria-hidden="true"></div>
+ <div class="veludo direita" aria-hidden="true"></div>
+ @if(!abriu){
+ <button class="bora" @onclick="()=>abriu=true">Bora lá</button>
+ <button class="sair-palco" @onclick="()=>stage=-1">Voltar ao painel</button>
+ }
+ </div>
+ }
+ @if(abriu){
+ <article @key="stage" class="@(stage==0 ? "primeira-cena" : null)">
  <small>@(palco.Aberto?"ENSAIO":"PREMIAÇÃO") · @palco.Ano · @(stage+1) / @Slides.Count</small>
  <h1>@Titulo(slide.Title)</h1>
  @if(slide.Names==null){<p class="pista">@Descricao(slide.Title)</p>}
@@ -51,6 +62,7 @@ else if (stage>=0)
  }
  <button class="back" disabled="@busy" @onclick="()=>stage=-1">Voltar ao painel</button>
  </article>
+ }
 }
 else {
  <h2>@(e.Admin?"Painel da ceia":"Sua cédula")</h2>
@@ -190,7 +202,7 @@ else {
 @code {
  bool Demo=>string.IsNullOrWhiteSpace(Config["Url"]);
  string token="",msg="";
- bool busy,reveal,saved;
+ bool busy,reveal,saved,abriu;
  int stage=-1;
  Evento? e;
  record Linha(string Categoria,string Nome,int Total);
@@ -239,6 +251,7 @@ else {
    if(dados.Memoria.Length>0)Slides.Add(("Sempre em nossos corações",dados.Memoria));
    if(dados.Criancas.Length>0)Slides.Add(("Estrelinhas da ceia",dados.Criancas));
    foreach(var c in Ordenar(dados).Append(Final))Slides.Add((c,null));
+   abriu=false;
    stage=-1;Next();
  }
  void Next(){stage++;reveal=false;}
