@@ -25,6 +25,10 @@ create table if not exists ceia.figurinhas(
  categoria text not null, lado text not null check(lado in ('E','D')),
  imagem text not null, primary key(categoria,lado)
 );
+create table if not exists ceia.trajes(
+ nome text primary key,
+ traje text not null check(traje in ('capa','smoking','vestido'))
+);
 create table if not exists ceia.fotos(nome text primary key, foto text not null);
 alter table ceia.evento add column if not exists ano int not null default 2026;
 alter table ceia.evento add column if not exists descricoes jsonb not null default '{}';
@@ -77,9 +81,10 @@ begin
  end if;
  resultado:=to_jsonb(e)||case when a.admin then jsonb_build_object(
   'eleitores',coalesce((select jsonb_agg(jsonb_build_object('id',id,'nome',coalesce(nome,''),'ativo',ativo,'codigo',convite,'votou',votos<>'{}'::jsonb) order by nome) from ceia.acesso where not admin),'[]'::jsonb),
+  'trajes',coalesce((select jsonb_object_agg(nome,traje) from ceia.trajes),'{}'::jsonb),
   'figurinhas',coalesce((select jsonb_object_agg(lado||categoria,imagem) from ceia.figurinhas),'{}'::jsonb),
   'fotos',coalesce((select jsonb_object_agg(nome,foto) from ceia.fotos),'{}'::jsonb)
- ) else '{}'::jsonb end ||jsonb_build_object('versao',6,'admin',a.admin,'aberto',aberto,'votos',a.votos,
+ ) else '{}'::jsonb end ||jsonb_build_object('versao',7,'admin',a.admin,'aberto',aberto,'votos',a.votos,
  'show',a.admin and (not aberto or e.antecipado),'mostrar',mostrar,'placar',coalesce(placar,'[]'::jsonb));
  if a.admin then
   if not aberto and (select dados from ceia.historico where ano=e.ano order by id desc limit 1)
@@ -146,6 +151,18 @@ begin
  when 'renovar' then
   update ceia.acesso set convite=gen_random_uuid(),legado=false where id=alvo and not admin and ativo;
   if not found then raise exception 'Eleitor inexistente'; end if;
+ when 'trajes' then
+  if imagem is null or jsonb_typeof(imagem::jsonb)<>'object' or exists(
+   select from jsonb_each_text(imagem::jsonb) x
+   where x.value is null or x.value not in ('capa','smoking','vestido')
+    or not exists(select from ceia.evento where x.key=any(nomes))
+  ) then raise exception 'Traje ou candidato inválido'; end if;
+  if exists(select from ceia.evento where fim<=clock_timestamp()) then
+   perform public.copa(token,null);
+  end if;
+  insert into ceia.trajes(nome,traje)
+   select key,value from jsonb_each_text(imagem::jsonb)
+   on conflict(nome) do update set traje=excluded.traje;
  when 'descricao' then
   if n<>'Campeão da Ceia' and not exists(select from ceia.evento where n=any(categorias)) then
    raise exception 'Categoria inválida';
@@ -186,7 +203,7 @@ end $$;
 revoke all on function public.gerir_ceia(text,text,uuid,text,text) from public,authenticated;
 grant execute on function public.gerir_ceia(text,text,uuid,text,text) to anon;
 
-create or replace function public.versao_ceia() returns int language sql as $$select 6$$;
+create or replace function public.versao_ceia() returns int language sql as $$select 7$$;
 grant execute on function public.versao_ceia() to anon;
 
 create or replace function public.rever_ceia(token text, edicao bigint)

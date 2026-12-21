@@ -59,6 +59,16 @@ else if (stage>=0)
  <h1>@Titulo(slide.Title)</h1>
  @if(slide.Names==null){<p class="pista">@Descricao(slide.Title,palco)</p>}
  @if(slide.Names!=null || reveal){
+ @if(slide.Title==Elenco && animar){
+ <div class="passarela" @key="rodada" style="--total:@nomes.Length">
+ <div class="luzes"></div>
+ <div class="tapete"></div>
+ @for(int i=0;i<nomes.Length;i++){
+    @Convidado(palco,nomes[i],i)
+ }
+ <div class="aplausos">✦　Uma salva de palmas!　✦</div>
+ </div>
+ }else{
  <div class="@(slide.Title==Elenco?"elenco":"laureados")" aria-live="polite">
  @foreach(var nome in nomes){
  <div class="winner" style="--ordem:@Array.IndexOf(nomes,nome)">
@@ -68,18 +78,17 @@ else if (stage>=0)
  }
  @if(nomes.Length==0){<h2>Sem votos</h2>}
  </div>
+ }
  @if(slide.Title==Elenco){
- <div id="trilha"></div>
- <p role="status">@avisoSom</p>
- <button class="back" disabled="@(destino>=0)" @onclick="Repetir">🎺 Repetir trompetes</button>
+ @Mixer()
+ <button class="back" disabled="@(destino>=0)" @onclick="Repetir">↻ Repetir apresentação</button>
  }
  @if(top.Length>0 && slide.Names==null){<p>@(nomes.Length>1?"Empate · ":"")@top[0].Total @(slide.Title==Final?"categoria(s) vencida(s)":"voto(s)")</p>}
  @if(stage+1<Slides.Count){<button disabled="@(destino>=0)" @onclick="Avancar">Avançar →</button>}
  } else if(busy){
  <div class="drum" aria-hidden="true"><b></b><i></i></div>
  <p>Rufem os tambores…</p>
- <div id="trilha"></div>
- <p role="status">@avisoSom</p>
+ @Mixer()
  <button @onclick="Pular">Revelar agora</button>
  } else {
  <button disabled="@(destino>=0)" @onclick="Reveal">🥁 Revelar vencedor</button>
@@ -210,7 +219,21 @@ else {
  }
  @if(e.Show){
  <label class="opcao"><input type="checkbox" @bind="animar" /> Ativar animações da apresentação</label>
+ <details><summary>Trajes do tapete vermelho</summary>
+ <p>Escolha o traje de cada pessoa. A passarela usa as fotos cadastradas e a opção de animações ativada.</p>
+ @foreach(var nome in OrdenarNomes(e.Nomes)){
+ <label class="escolha-traje" @key="nome">@nome
+ <select value="@Traje(nome)" @onchange='a=>escolhasTraje[nome]=a.Value?.ToString()??"capa"' disabled="@busy">
+ <option value="capa">Gala com capa</option>
+ <option value="smoking">Smoking</option>
+ <option value="vestido">Vestido longo</option>
+ </select></label>
+ }
+ <button disabled="@(busy || escolhasTraje.Count==0)" @onclick="SalvarTrajes">Salvar trajes</button>
+ <p role="status">@(escolhasTraje.Count>0?"Existem trajes por salvar. "+msg:msg)</p>
+ </details>
  <details><summary>Áudio da apresentação</summary>
+ <p>Para tocar sem vídeo, selecione um MP3 para cada faixa. Sugestão de qualidade: 44,1 kHz e 192 kbps.</p>
  <p>Os dois vídeos do YouTube são o padrão. Se a reprodução automática falhar, pressione ▶ no vídeo ou escolha um arquivo local antes de começar.</p>
  @foreach(var faixa in new[]{"trompetes","tambores"}){
  <label>@(faixa=="trompetes"?"🎺 Candidatos":"🥁 Revelação dos vencedores")
@@ -221,7 +244,7 @@ else {
  <p>Arquivos locais valem para esta aba até recarregar a página.</p>
  <p role="status">@msg</p>
  </details>
- <button disabled="@busy" @onclick="()=>Start(e)">🏆 Iniciar premiação</button>}
+ <button disabled="@(busy || escolhasTraje.Count>0)" @onclick="()=>Start(e)">🏆 Iniciar premiação</button>}
  @if(e.Admin && e.Mostrar){
  <details><summary>@(e.Aberto?"Parciais":"Resultado final")</summary>
  @foreach(var cat in Ordenar(e).Append(Final)){
@@ -276,9 +299,9 @@ else {
  int stage=-1;
  Evento? e;
  record Linha(string Categoria,string Nome,int Total);
- record Evento(bool Admin,bool Aberto,bool Show,bool Mostrar,DateTimeOffset Fim,string[] Categorias,string[] Nomes,string[] Memoria,string[] Criancas,Dictionary<string,string> Votos,Linha[] Placar,int Ano=2026,Eleitor[]? Eleitores=null,Dictionary<string,string>? Fotos=null,Edicao[]? Historico=null,Dictionary<string,string>? Figurinhas=null,Dictionary<string,string>? Descricoes=null);
+ record Evento(bool Admin,bool Aberto,bool Show,bool Mostrar,DateTimeOffset Fim,string[] Categorias,string[] Nomes,string[] Memoria,string[] Criancas,Dictionary<string,string> Votos,Linha[] Placar,int Ano=2026,Eleitor[]? Eleitores=null,Dictionary<string,string>? Fotos=null,Edicao[]? Historico=null,Dictionary<string,string>? Figurinhas=null,Dictionary<string,string>? Descricoes=null,Dictionary<string,string>? Trajes=null);
  List<(string Title,string[]? Names)> Slides=new();
- void Exit(){palco=e=null;texto=categoriaTexto=premio=homenagem=crianca=pessoa=novo=token=msg="";copiado=null;Slides.Clear();saved=false;}
+ void Exit(){escolhasTraje.Clear();palco=e=null;texto=categoriaTexto=premio=homenagem=crianca=pessoa=novo=token=msg="";copiado=null;Slides.Clear();saved=false;}
  void Change(string cat,string? name){
    saved=false;msg="";
    if(string.IsNullOrEmpty(name)) e!.Votos.Remove(cat);
@@ -325,6 +348,56 @@ else {
    abriu=false;
    stage=-1;Next();
  }
+ RenderFragment Mixer() => @<div class="mixagem">
+ <div id="trilha"></div>
+ <div class="botoes-som" role="group" aria-label="Controles de áudio">
+ <button disabled="@(destino>=0)" @onclick='()=>Controle("play")'>▶ Play</button>
+ <button disabled="@(destino>=0)" @onclick='()=>Controle("pausa")'>Ⅱ Pausa</button>
+ <button disabled="@(destino>=0)" @onclick='()=>Controle("stop")'>■ Stop</button>
+ <label>Volume <input type="range" min="0" max="100" value="@volume[Faixa]" @oninput="AjustarVolume" /> @volume[Faixa]%</label>
+ </div>
+ <div role="status">@avisoSom</div>
+ </div>;
+ RenderFragment Convidado(Evento dados,string nome,int ordem)=> @<div class="convidado @(dados.Trajes?.GetValueOrDefault(nome)??"capa")" style="--ordem:@ordem">
+ <div class="corpo">
+ <svg viewBox="0 0 160 300" aria-hidden="true" class="gala">
+ <path class="manto" d="M58 94Q35 143 8 251Q29 269 89 256L108 99Z" fill="#7d1530" stroke="#ffc970" stroke-width="3"/>
+ <g class="perna tras">
+ <path d="M65 182L80 182 75 272 57 272Z" fill="#101422"/>
+ <path d="M57 269H75L91 279Q92 287 55 283Z" fill="#090815" stroke="#b59866"/>
+ </g>
+ <g class="perna frente">
+ <path d="M78 182L98 182 99 272 82 272Z" fill="#232941"/>
+ <path d="M81 269H99L115 279Q118 287 80 283Z" fill="#0c0e1a" stroke="#dec393"/>
+ </g>
+ <g class="braco tras">
+ <circle cx="125" cy="177" r="9" fill="#fff5df"/>
+ <path d="M99 108Q120 132 124 166" stroke="currentColor" stroke-width="19" stroke-linecap="round" fill="none"/>
+ </g>
+ <path d="M47 109L80 92 112 109 99 147 106 198 80 190 53 198 60 146Z" fill="currentColor" stroke="#efc476" stroke-width="2"/>
+ <g class="gravata">
+ <path d="M61 102L80 153 100 102Z" fill="#fff8e6"/>
+ <path d="M50 110L67 103 80 158 54 128 62 122ZM109 110L95 103 80 158 107 128 98 122Z" fill="#51607b"/>
+ <path d="M67 109L93 120V109L67 120Z" fill="#c62848"/>
+ <circle cx="80" cy="165" r="3" fill="#ffd277"/><circle cx="80" cy="178" r="3" fill="#ffd277"/>
+ <path d="M89 139L95 131 100 137Z" fill="#fff"/>
+ </g>
+ <g class="saia">
+ <path d="M57 144Q41 177 18 268Q81 287 143 267Q117 201 102 144Z" fill="#a51840" stroke="#ffcb74" stroke-width="2"/>
+ <path d="M69 146L38 269 61 274ZM80 152L70 275H96ZM95 151L111 273 127 268Z" fill="#e44461"/>
+ <path d="M57 146H103M61 110Q80 132 102 110" fill="none" stroke="#ffdb84" stroke-width="6"/>
+ </g>
+ <g class="braco frente">
+ <circle cx="41" cy="177" r="9" fill="#fff5df"/>
+ <path d="M58 111Q40 138 41 166" stroke="currentColor" stroke-width="19" stroke-linecap="round" fill="none"/>
+ <path d="M32 165H51" stroke="#fad281" stroke-width="5"/>
+ </g>
+ </svg>
+ @if(dados.Fotos?.TryGetValue(nome,out var retrato)==true){<img src="@retrato" alt="" />}
+ else{<span>@nome.FirstOrDefault()</span>}
+ </div>
+ <strong>@nome</strong>
+ </div>;
  RenderFragment Figurinha(Evento dados,string cat,string lado) => @<div class="adesivo @lado">
  @if(dados.Figurinhas?.TryGetValue(lado+cat,out var imagem)==true){
  <img src="@imagem" alt="Figurinha de @Titulo(cat)" />

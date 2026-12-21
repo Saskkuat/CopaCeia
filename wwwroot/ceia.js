@@ -93,8 +93,18 @@ function carregarYouTube(){
   }).catch(err=>{apiVideo=null;throw err;});
   return apiVideo;
 }
+let canal=null;
+function nivelTrilha(valor){
+  if(canal)canal.volume(Number(valor));
+}
+function controlarTrilha(acao){
+  if(!canal)return false;
+  if(acao==="play")canal.play();
+  if(acao==="pausa")canal.pause();
+  return true;
+}
 function pararTrilha(){if(encerrarFaixa)encerrarFaixa("parado");}
-function tocarTrilha(faixa){
+function tocarTrilha(faixa,volume=80){
   pararTrilha();
   const host=document.getElementById("trilha");
   if(!host || !videosCeia[faixa])return "erro";
@@ -104,20 +114,40 @@ function tocarTrilha(faixa){
       if(finalizado)return;
       finalizado=true;
       encerrarFaixa=null;
+      canal=null;
       if(audio)audio.pause();
       if(player)player.destroy();
       host.replaceChildren();
       resolve(motivo);
     };
     encerrarFaixa=fim;
+    let pronto=false;
+    let pausado=false;
+    canal={
+      play(){
+        pausado=false;
+        if(audio)audio.play().catch(()=>{host.textContent="Pressione Play para iniciar o áudio.";});
+        else if(pronto)player.playVideo();
+      },
+      pause(){
+        pausado=true;
+        if(audio)audio.pause();
+        if(pronto)player.pauseVideo();
+      },
+      volume(v){
+        volume=Math.max(0,Math.min(100,v));
+        if(audio)audio.volume=volume/100;
+        if(pronto)player.setVolume(volume);
+      }
+    };
     const local=faixasLocais.get(faixa);
     if(local){
       audio=new Audio(local.url);
-      audio.controls=true;
+      canal.volume(volume);
       audio.onended=()=>fim("fim");
       audio.onerror=()=>fim("erro");
-      host.appendChild(audio);
-      audio.play().catch(()=>{ /* O controle nativo permite iniciar manualmente. */ });
+      audio.onplaying=()=>{if(!finalizado)host.textContent="";};
+      canal.play();
       return;
     }
     host.textContent="Carregando vídeo…";
@@ -129,7 +159,13 @@ function tocarTrilha(faixa){
         videoId:videosCeia[faixa],width:356,height:200,
         playerVars:{playsinline:1,controls:1,origin:location.origin},
         events:{
-          onReady:ev=>{if(!finalizado)ev.target.playVideo();},
+          onReady:ev=>{
+            if(finalizado)return;
+            player=ev.target;
+            pronto=true;
+            canal.volume(volume);
+            if(!pausado)canal.play();
+          },
           onStateChange:ev=>{if(ev.data===YT.PlayerState.ENDED)fim("fim");},
           onError:()=>fim("erro")
         }

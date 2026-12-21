@@ -111,7 +111,36 @@ public partial class App : IDisposable
         abriu=true;
         if(Slides[stage].Title==Elenco)PrepararSom("trompetes");
     }
-    void Repetir()=>PrepararSom("trompetes");
+    int rodada;
+    string Faixa=>Slides[stage].Title==Elenco?"trompetes":"tambores";
+    readonly Dictionary<string,int> volume=new() {["tambores"]=80,["trompetes"]=80};
+    readonly Dictionary<string,string> escolhasTraje=new();
+    string Traje(string nome)=>escolhasTraje.GetValueOrDefault(nome)??e?.Trajes?.GetValueOrDefault(nome)??"capa";
+    async Task SalvarTrajes(){
+        if(escolhasTraje.Count==0)return;
+        var dados=System.Text.Json.JsonSerializer.Serialize(escolhasTraje);
+        if(await Gerir("trajes","desfile",null,dados)){
+            escolhasTraje.Clear();
+            msg="Trajes salvos para o desfile.";
+        }
+    }
+    async Task AjustarVolume(ChangeEventArgs args){
+        if(!int.TryParse(args.Value?.ToString(),out var v))return;
+        volume[Faixa]=Math.Clamp(v,0,100);
+        try{await JS.InvokeVoidAsync("nivelTrilha",volume[Faixa]);}
+        catch(JSException){avisoSom="Use o volume do dispositivo.";}
+    }
+    async Task Controle(string acao){
+        if(acao=="stop"){await Parar();avisoSom="Áudio parado.";return;}
+        try{
+            var existe=await JS.InvokeAsync<bool>("controlarTrilha",acao);
+            if(acao=="play"){
+                avisoSom="";
+                if(!existe)PrepararSom(Faixa);
+            }else if(existe)avisoSom="Áudio pausado.";
+        }catch(JSException){avisoSom="Não foi possível controlar o áudio.";}
+    }
+    void Repetir(){rodada++;PrepararSom("trompetes");}
     async Task Parar(){
         execucao++;pendente="";avisoSom="";
         try{await JS.InvokeVoidAsync("pararTrilha");}catch(JSException){}
@@ -120,7 +149,7 @@ public partial class App : IDisposable
     async Task Pular(){await Parar();busy=false;reveal=true;}
     async Task Tocar(string faixa,int id){
         string resultado;
-        try{resultado=await JS.InvokeAsync<string>("tocarTrilha",faixa);}
+        try{resultado=await JS.InvokeAsync<string>("tocarTrilha",faixa,volume[faixa]);}
         catch(JSException){resultado="erro";}
         if(execucao!=id)return;
         if(resultado=="erro")avisoSom="Não foi possível reproduzir a faixa. Você pode avançar manualmente ou escolher um arquivo local no painel.";
@@ -292,7 +321,7 @@ public partial class App : IDisposable
         try{
             var d=await AdminRpc("rever_ceia",JsonContent.Create(new {token=token.Trim(),edicao=h.Id}));
             await JS.InvokeVoidAsync("baixar", $"Copa-{h.Ano}-{h.Id}.json",
-                new {h.Id,h.Criado,d.Ano,d.Fim,d.Categorias,d.Memoria,d.Criancas,d.Placar,d.Fotos,d.Figurinhas,d.Descricoes});
+                new {h.Id,h.Criado,d.Ano,d.Fim,d.Categorias,d.Memoria,d.Criancas,d.Placar,d.Fotos,d.Figurinhas,d.Descricoes,d.Trajes,d.Nomes});
         }catch{msg="Não foi possível baixar esta edição.";}
         finally{busy=false;}
     }
