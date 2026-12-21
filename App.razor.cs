@@ -8,6 +8,19 @@ public partial class App : IDisposable
 {
     // O banco e os registros de edições anteriores usam esta chave.
     const string Final = "Campeão da Ceia";
+    const string Festa = "Todo mundo na festa!";
+    static Dictionary<string,int> Trofeus(Evento dados)
+    {
+        var ganhos=new Dictionary<string,int>();
+        foreach(var grupo in dados.Placar.Where(x=>dados.Categorias.Contains(x.Categoria) && x.Categoria!=Final)
+            .GroupBy(x=>x.Categoria)){
+            var maior=grupo.Max(x=>x.Total);
+            if(maior<=0)continue;
+            foreach(var nome in grupo.Where(x=>x.Total==maior).Select(x=>x.Nome).Distinct())
+                ganhos[nome]=ganhos.GetValueOrDefault(nome)+1;
+        }
+        return ganhos;
+    }
     static readonly (string Nome,string Texto)[] Guia = [
         ("Tô Chegando","Quem sempre chega atrasado."),
         ("Modo Avião","Quem é mais desligado."),

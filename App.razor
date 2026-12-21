@@ -45,12 +45,12 @@ else if (stage>=0)
  <div class="passagem @(chamada.Title==Final?"grande-final":"")" role="status">
  <div class="veludo esquerda"></div><div class="veludo direita"></div>
  <div class="letreiro">
- <small>✦　@(chamada.Title==Elenco?"Copa da Ceia":chamada.Names!=null?"Homenagem":chamada.Title==Final?"Troféu itinerante":$"Categoria {numero:00}")　✦</small>
+ <small>✦　@(chamada.Title==Festa?"Grande encerramento":chamada.Title==Elenco?"Copa da Ceia":chamada.Names!=null?"Homenagem":chamada.Title==Final?"Troféu itinerante":$"Categoria {numero:00}")　✦</small>
  <strong>@Titulo(chamada.Title)</strong>
  </div></div>
  }
  <article @key="stage" inert="@(destino>=0)" class="@(stage==0 ? "primeira-cena" : null)">
- @if(slide.Title!=Elenco){
+ @if(slide.Title!=Elenco && slide.Title!=Festa){
  <div class="decoracao @(reveal?"revelado":"")" aria-hidden="true">
  @foreach(var lado in Lados){@Figurinha(palco,slide.Title,lado)}
  </div>
@@ -59,7 +59,34 @@ else if (stage>=0)
  <h1>@Titulo(slide.Title)</h1>
  @if(slide.Names==null){<p class="pista">@Descricao(slide.Title,palco)</p>}
  @if(slide.Names!=null || reveal){
- @if(slide.Title==Elenco && animar){
+ @if(slide.Title==Festa){
+ var ganhos=Trofeus(palco);
+ var maior=ganhos.Values.DefaultIfEmpty().Max();
+ <div class="confetes" aria-hidden="true">
+ @for(int j=0;j<54;j++){
+ <i style="left:@((j*37)%100)%;animation-delay:@(j*71)ms;animation-duration:@(3200+j%7*380)ms"></i>
+ }
+ </div>
+ <p class="agradecimento">Obrigado por cada voto, cada risada e cada história que vai render assunto até o próximo Natal!</p>
+ <div class="turma">
+ @for(int i=0;i<nomes.Length;i++){
+ var nome=nomes[i];
+ var total=ganhos.GetValueOrDefault(nome);
+ var lenda=total>0 && total==maior;
+ <div class="lembranca @(lenda?"coroado":"")" style="--ordem:@i">
+ <div class="moldura">
+ @if(palco.Fotos?.TryGetValue(nome,out var retrato)==true){
+ <img src="@retrato" alt="" />
+ }else{<span aria-hidden="true">@nome.FirstOrDefault()</span>}
+ @if(lenda){<b title="Lenda da Ceia" aria-label="Lenda da Ceia">👑</b>}
+ @if(total>0){<em aria-label="@($"{total} troféus")">🏆 × @total</em>}
+ </div>
+ <strong>@nome</strong>
+ </div>
+ }
+ </div>
+ <p class="boas-festas">Feliz Natal, família! <span>✦</span> Até a Copa da Ceia de @(palco.Ano+1)!</p>
+ }else if(slide.Title==Elenco && animar){
  <div class="passarela" @key="rodada" style="--total:@nomes.Length">
  <div class="luzes"></div>
  <div class="tapete"></div>
@@ -84,7 +111,7 @@ else if (stage>=0)
  <button class="back" disabled="@(destino>=0)" @onclick="Repetir">↻ Repetir apresentação</button>
  }
  @if(top.Length>0 && slide.Names==null){<p>@(nomes.Length>1?"Empate · ":"")@top[0].Total @(slide.Title==Final?"categoria(s) vencida(s)":"voto(s)")</p>}
- @if(stage+1<Slides.Count){<button disabled="@(destino>=0)" @onclick="Avancar">Avançar →</button>}
+ @if(stage+1<Slides.Count){<button disabled="@(destino>=0)" @onclick="Avancar">@(slide.Title==Final?"Celebrar com todos →":"Avançar →")</button>}
  } else if(busy){
  <div class="drum" aria-hidden="true"><b></b><i></i></div>
  <p>Rufem os tambores…</p>
@@ -345,6 +372,7 @@ else {
    if(dados.Criancas.Length>0)Slides.Add((Infancia,dados.Criancas));
    Slides.Add((Elenco,OrdenarNomes(dados.Nomes)));
    foreach(var c in Ordenar(dados).Append(Final))Slides.Add((c,null));
+   Slides.Add((Festa,OrdenarNomes(dados.Nomes)));
    abriu=false;
    stage=-1;Next();
  }
