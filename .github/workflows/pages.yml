@@ -24,6 +24,8 @@ jobs:
           rm -f index.html.br index.html.gz leve.html.br leve.html.gz
           test -s _framework/blazor.webassembly.js
           test -s leve.js
+          test -s audio/tambores.mp3
+          test -s audio/trompetes.mp3
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist/wwwroot

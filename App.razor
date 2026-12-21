@@ -260,15 +260,20 @@ else {
  <p role="status">@(escolhasTraje.Count>0?"Existem trajes por salvar. "+msg:msg)</p>
  </details>
  <details><summary>Áudio da apresentação</summary>
- <p>Para tocar sem vídeo, selecione um MP3 para cada faixa. Sugestão de qualidade: 44,1 kHz e 192 kbps.</p>
- <p>Os dois vídeos do YouTube são o padrão. Se a reprodução automática falhar, pressione ▶ no vídeo ou escolha um arquivo local antes de começar.</p>
+ <p>Os MP3 já estão incluídos no site e tocam sem vídeo. Se o som não começar sozinho, pressione Play.</p>
  @foreach(var faixa in new[]{"trompetes","tambores"}){
- <label>@(faixa=="trompetes"?"🎺 Candidatos":"🥁 Revelação dos vencedores")
- <input id="@faixa" type="file" accept="audio/*,video/mp4" @onchange="()=>EscolherSom(faixa)" /></label>
- <p>@sons.GetValueOrDefault(faixa,"YouTube")</p>
- @if(sons.ContainsKey(faixa)){<button class="back" @onclick="()=>EscolherSom(faixa,true)">Voltar ao YouTube</button>}
+ <h3>@(faixa=="trompetes"?"🎺 Candidatos":"🥁 Revelação dos vencedores")</h3>
+ @if(sons.TryGetValue(faixa,out var substituto)){
+ <p>Som temporário · @substituto</p>
+ <button class="back" @onclick="()=>EscolherSom(faixa,true)">Restaurar MP3 do site</button>
+ }else{
+ <p>@(youtube[faixa]?"Vídeo do YouTube":NomeMp3(faixa))</p>
+ <label class="opcao"><input type="checkbox" @bind="youtube[faixa]" /> Usar vídeo do YouTube nesta aba</label>
  }
- <p>Arquivos locais valem para esta aba até recarregar a página.</p>
+ <label>Substituir temporariamente nesta aba
+ <input id="@faixa" type="file" accept="audio/*,video/mp4" @onchange="()=>EscolherSom(faixa)" /></label>
+ }
+ <p>Ao recarregar, as duas faixas voltam aos MP3 do site.</p>
  <p role="status">@msg</p>
  </details>
  <button disabled="@(busy || escolhasTraje.Count>0)" @onclick="()=>Start(e)">🏆 Iniciar premiação</button>}

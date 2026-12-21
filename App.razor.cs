@@ -111,10 +111,13 @@ public partial class App : IDisposable
     string avisoSom="",pendente="";
     int execucao;
     Dictionary<string,string> sons=new();
+    readonly Dictionary<string,bool> youtube=new() {["tambores"]=false,["trompetes"]=false};
+    static string NomeMp3(string faixa)=>faixa=="tambores"?"Que rufem os tambores!.mp3":"Fanfare Grand Entrance.mp3";
     async Task EscolherSom(string faixa,bool remover=false){
         try{
             var arquivoSom=await JS.InvokeAsync<string>("musicaLocal",faixa,remover);
             if(arquivoSom=="")sons.Remove(faixa);else sons[faixa]=arquivoSom;
+            youtube[faixa]=false;
         }catch(JSException){msg="Não consegui abrir o arquivo de áudio.";}
     }
     void PrepararSom(string faixa){
@@ -162,7 +165,7 @@ public partial class App : IDisposable
     async Task Pular(){await Parar();busy=false;reveal=true;}
     async Task Tocar(string faixa,int id){
         string resultado;
-        try{resultado=await JS.InvokeAsync<string>("tocarTrilha",faixa,volume[faixa]);}
+        try{resultado=await JS.InvokeAsync<string>("tocarTrilha",faixa,volume[faixa],youtube[faixa]);}
         catch(JSException){resultado="erro";}
         if(execucao!=id)return;
         if(resultado=="erro")avisoSom="Não foi possível reproduzir a faixa. Você pode avançar manualmente ou escolher um arquivo local no painel.";

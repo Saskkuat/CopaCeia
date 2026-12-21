@@ -65,7 +65,8 @@ async function lerFigurinha(id){
   }finally{URL.revokeObjectURL(url);}
 }
 
-// Só inicializa o YouTube durante a apresentação. Os arquivos locais ficam nesta aba.
+// Os MP3 acompanham o site. Apenas substituições temporárias usam URLs blob.
+const mp3Ceia={trompetes:"audio/trompetes.mp3",tambores:"audio/tambores.mp3"};
 const videosCeia={trompetes:"HtKsV-HO82U",tambores:"ONuXhwk3BF0"};
 const faixasLocais=new Map();
 let encerrarFaixa=null, apiVideo;
@@ -104,7 +105,7 @@ function controlarTrilha(acao){
   return true;
 }
 function pararTrilha(){if(encerrarFaixa)encerrarFaixa("parado");}
-function tocarTrilha(faixa,volume=80){
+function tocarTrilha(faixa,volume=80,usarYouTube=false){
   pararTrilha();
   const host=document.getElementById("trilha");
   if(!host || !videosCeia[faixa])return "erro";
@@ -141,8 +142,8 @@ function tocarTrilha(faixa,volume=80){
       }
     };
     const local=faixasLocais.get(faixa);
-    if(local){
-      audio=new Audio(local.url);
+    if(local || !usarYouTube){
+      audio=new Audio(local ? local.url : mp3Ceia[faixa]);
       canal.volume(volume);
       audio.onended=()=>fim("fim");
       audio.onerror=()=>fim("erro");
