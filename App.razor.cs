@@ -82,6 +82,47 @@ public partial class App : IDisposable
         }
     }
     Evento? palco;
+    int destino=-1;
+    string premio="";
+    static readonly string[] Lados=["E","D"];
+    record Meme(string Icone,string Texto);
+    record Dupla(Meme Esquerda,Meme Direita);
+    static readonly Dictionary<string,Dupla> Frases=new(){
+        ["Tô Chegando"]=new(new("🏃","Já tô na rua!"),new("🛁","Só falta o banho")),
+        ["Modo Avião"]=new(new("🛸","Tava em outro planeta"),new("😶‍🌫️","Era comigo?")),
+        ["Wi-Fi da Ceia"]=new(new("📱","Só mais um vídeo"),new("🪫","Tem carregador?")),
+        ["Rei / Rainha dos Cacarecos"]=new(new("📦","Chegou outro!"),new("🛒","Mas o frete era grátis")),
+        ["Prato de Ouro"]=new(new("🍗","Só um pedacinho"),new("🍮","Doce vai em outro lugar")),
+        ["Desastre Natural"]=new(new("💥","Já tava assim!"),new("🧹","Ninguém viu, né?")),
+        ["Detetive da Família"]=new(new("🕵️","Tenho prints"),new("👀","Conta desde o início")),
+        ["Papagaio de Ouro"]=new(new("🦜","Resumindo…"),new("🎙️","Áudio de 47 min")),
+        ["Capa de Revista - Melhor Pijama"]=new(new("📸","Paparazzi, por favor!"),new("💅","Acordei assim")),
+        ["Melhor Risada"]=new(new("🤣","Eu ia ficar sério"),new("🦭","Foca no assunto!")),
+        [Final]=new(new("👑","Respeita a lenda!"),new("🏆","Já ensaiei o discurso"))
+    };
+    async Task Avancar(){
+        if(destino>=0 || busy || stage+1>=Slides.Count)return;
+        destino=stage+1;
+        var final=Slides[destino].Title==Final;
+        await Task.Delay(750);
+        Next();
+        StateHasChanged();
+        await Task.Delay(final?2300:1750);
+        destino=-1;
+    }
+    async Task EnviarFigurinha(string lado){
+        if(busy)return;
+        var categoria=premio;
+        busy=true;
+        string imagem;
+        try {
+            imagem=await JS.InvokeAsync<string>("lerFigurinha","sticker"+lado);
+        } catch(JSException){
+            msg="Não consegui ler a figurinha. Use uma imagem de até 15 MB ou um GIF de até 120 KB.";
+            return;
+        } finally {busy=false;}
+        await Gerir("figurinha"+lado,categoria,null,imagem);
+    }
     record Edicao(long Id,int Ano,DateTimeOffset Criado);
     class Eleitor
     {
@@ -152,7 +193,7 @@ public partial class App : IDisposable
         busy=true;copiado=null;
         try{
             e=await AdminRpc("gerir_ceia",JsonContent.Create(new {token=token.Trim(),acao,alvo,pessoa=nome.Trim(),imagem}));
-            msg=acao=="foto"?"Foto atualizada.":"Cadastro atualizado.";
+            msg=acao.StartsWith("figurinha")?"Figurinha atualizada.":acao=="foto"?"Foto atualizada.":"Cadastro atualizado.";
             if(acao=="criar")novo="";
             if(acao=="memoria")homenagem="";
             if(acao=="criancas")crianca="";
@@ -195,7 +236,7 @@ public partial class App : IDisposable
         try{
             var d=await AdminRpc("rever_ceia",JsonContent.Create(new {token=token.Trim(),edicao=h.Id}));
             await JS.InvokeVoidAsync("baixar", $"Copa-{h.Ano}-{h.Id}.json",
-                new {h.Id,h.Criado,d.Ano,d.Fim,d.Categorias,d.Memoria,d.Criancas,d.Placar,d.Fotos});
+                new {h.Id,h.Criado,d.Ano,d.Fim,d.Categorias,d.Memoria,d.Criancas,d.Placar,d.Fotos,d.Figurinhas});
         }catch{msg="Não foi possível baixar esta edição.";}
         finally{busy=false;}
     }

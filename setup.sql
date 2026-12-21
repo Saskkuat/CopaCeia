@@ -21,6 +21,10 @@ alter table ceia.acesso add column if not exists ativo boolean not null default 
 alter table ceia.evento alter column parcial set default false;
 update ceia.evento set parcial=false where parcial;
 create unique index if not exists nome_eleitor on ceia.acesso(lower(nome)) where not admin;
+create table if not exists ceia.figurinhas(
+ categoria text not null, lado text not null check(lado in ('E','D')),
+ imagem text not null, primary key(categoria,lado)
+);
 create table if not exists ceia.fotos(nome text primary key, foto text not null);
 alter table ceia.evento add column if not exists ano int not null default 2026;
 create table if not exists ceia.historico(
@@ -56,8 +60,9 @@ begin
  end if;
  resultado:=to_jsonb(e)||case when a.admin then jsonb_build_object(
   'eleitores',coalesce((select jsonb_agg(jsonb_build_object('id',id,'nome',coalesce(nome,''),'ativo',ativo,'codigo',convite,'votou',votos<>'{}'::jsonb) order by nome) from ceia.acesso where not admin),'[]'::jsonb),
+  'figurinhas',coalesce((select jsonb_object_agg(lado||categoria,imagem) from ceia.figurinhas),'{}'::jsonb),
   'fotos',coalesce((select jsonb_object_agg(nome,foto) from ceia.fotos),'{}'::jsonb)
- ) else '{}'::jsonb end ||jsonb_build_object('versao',4,'admin',a.admin,'aberto',aberto,'votos',a.votos,
+ ) else '{}'::jsonb end ||jsonb_build_object('versao',5,'admin',a.admin,'aberto',aberto,'votos',a.votos,
  'show',a.admin and (not aberto or e.antecipado),'mostrar',mostrar,'placar',coalesce(placar,'[]'::jsonb));
  if a.admin then
   if not aberto and (select dados from ceia.historico where ano=e.ano order by id desc limit 1)
@@ -124,6 +129,19 @@ begin
  when 'renovar' then
   update ceia.acesso set convite=gen_random_uuid(),legado=false where id=alvo and not admin and ativo;
   if not found then raise exception 'Eleitor inexistente'; end if;
+ when 'figurinhaE','figurinhaD' then
+  if n<>'Campeão da Ceia' and not exists(select from ceia.evento where n=any(categorias)) then
+   raise exception 'Categoria inválida';
+  end if;
+  if exists(select from ceia.evento where fim<=clock_timestamp()) then
+   perform public.copa(token,null);
+  end if;
+  if imagem is null then
+   delete from ceia.figurinhas where categoria=n and lado=right(acao,1);
+  elsif length(imagem)<=165000 and imagem ~ '^data:image/(webp|gif|png|jpeg);base64,[A-Za-z0-9+/=]+$' then
+   insert into ceia.figurinhas values(n,right(acao,1),imagem)
+    on conflict(categoria,lado) do update set imagem=excluded.imagem;
+  else raise exception 'Figurinha inválida'; end if;
  when 'foto' then
   if exists(select from ceia.evento where fim<=clock_timestamp()) then
    perform public.copa(token,null);
@@ -141,7 +159,7 @@ end $$;
 revoke all on function public.gerir_ceia(text,text,uuid,text,text) from public,authenticated;
 grant execute on function public.gerir_ceia(text,text,uuid,text,text) to anon;
 
-create or replace function public.versao_ceia() returns int language sql as $$select 4$$;
+create or replace function public.versao_ceia() returns int language sql as $$select 5$$;
 grant execute on function public.versao_ceia() to anon;
 
 create or replace function public.rever_ceia(token text, edicao bigint)

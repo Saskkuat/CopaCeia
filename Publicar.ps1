@@ -124,9 +124,9 @@ if ($novo) {
     if (Test-Path "$folder/eleitores.csv") { throw 'CSV existente sem SQL. Preserve os tokens e revise a pasta privada.' }
     New-Setup $folder
 }
-if ($versao -lt 4) {
+if ($versao -lt 5) {
     Start-Process "https://supabase.com/dashboard/project/$ref/sql/new"
-    if ($versao -eq 3) {
+    if ($versao -ge 3) {
         $sql = "begin;`n" + (Get-Content setup.sql -Raw -Encoding UTF8) + "`ncommit;"
     } else {
         $sql = Get-Migration $folder
@@ -136,7 +136,7 @@ if ($versao -lt 4) {
     Write-Host 'SQL copiado. Cole com Ctrl+V no SQL Editor do projeto, clique Run e aguarde Success antes de voltar aqui.'
     do {
         if ((Read-Host 'Enter para testar a conexao ou S para sair') -eq 's') { return }
-    } until ((Get-CopaVersion) -ge 4)
+    } until ((Get-CopaVersion) -ge 5)
 }
 Write-Host "Banco validado. Guarde em privado: $folder/eleitores.csv"
 [IO.File]::WriteAllText("$PSScriptRoot/wwwroot/appsettings.json",(@{Url=$url;Key=$key}|ConvertTo-Json),$utf8)

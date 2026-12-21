@@ -39,7 +39,22 @@ else if (stage>=0)
  </div>
  }
  @if(abriu){
- <article @key="stage" class="@(stage==0 ? "primeira-cena" : null)">
+ @if(destino>=0){
+ var chamada=Slides[destino];
+ var numero=Slides.Take(destino+1).Count(x=>x.Names==null);
+ <div class="passagem @(chamada.Title==Final?"grande-final":"")" role="status">
+ <div class="veludo esquerda"></div><div class="veludo direita"></div>
+ <div class="letreiro">
+ <small>✦　@(chamada.Names!=null?"Homenagem":chamada.Title==Final?"Troféu itinerante":$"Categoria {numero:00}")　✦</small>
+ <strong>@Titulo(chamada.Title)</strong>
+ </div></div>
+ }
+ <article @key="stage" inert="@(destino>=0)" class="@(stage==0 ? "primeira-cena" : null)">
+ @if(slide.Names==null){
+ <div class="decoracao @(reveal?"revelado":"")" aria-hidden="true">
+ @foreach(var lado in Lados){@Figurinha(palco,slide.Title,lado)}
+ </div>
+ }
  <small>@(palco.Aberto?"ENSAIO":"PREMIAÇÃO") · @palco.Ano · @(stage+1) / @Slides.Count</small>
  <h1>@Titulo(slide.Title)</h1>
  @if(slide.Names==null){<p class="pista">@Descricao(slide.Title)</p>}
@@ -53,14 +68,14 @@ else if (stage>=0)
  @if(nomes.Length==0){<h2>Sem votos</h2>}
  </div>
  @if(top.Length>0 && slide.Names==null){<p>@(nomes.Length>1?"Empate · ":"")@top[0].Total @(slide.Title==Final?"categoria(s) vencida(s)":"voto(s)")</p>}
- @if(stage+1<Slides.Count){<button @onclick="Next">Avançar →</button>}
+ @if(stage+1<Slides.Count){<button disabled="@(destino>=0)" @onclick="Avancar">Avançar →</button>}
  } else if(busy){
  <div class="drum" aria-hidden="true"><b></b><i></i></div>
  <p>Rufem os tambores…</p>
  } else {
- <button @onclick="Reveal">🥁 Revelar vencedor</button>
+ <button disabled="@(destino>=0)" @onclick="Reveal">🥁 Revelar vencedor</button>
  }
- <button class="back" disabled="@busy" @onclick="()=>stage=-1">Voltar ao painel</button>
+ <button class="back" disabled="@(busy || destino>=0)" @onclick="()=>stage=-1">Voltar ao painel</button>
  </article>
  }
 }
@@ -137,6 +152,26 @@ else {
  <p role="status">@msg</p>
  }
  </details>
+ <details><summary>Figurinhas por categoria</summary>
+ <label>Prêmio<select @bind="premio" disabled="@busy">
+ <option value="">Escolha uma categoria</option>
+ @foreach(var cat in Ordenar(e).Append(Final)){<option value="@cat">@Titulo(cat)</option>}
+ </select></label>
+ @if(premio!=""){
+ <p>Envie WebP, GIF, PNG ou JPEG. Para manter a animação, use WebP ou GIF de até 120 KB.</p>
+ @foreach(var lado in Lados){
+ <div class="amostra" @key="(premio,lado)">
+ @Figurinha(e,premio,lado)
+ <label>@(lado=="E"?"Esquerda":"Direita")
+ <input type="file" id="@("sticker"+lado)" accept="image/webp,image/gif,image/png,image/jpeg" disabled="@busy" @onchange="()=>EnviarFigurinha(lado)" /></label>
+ @if(e.Figurinhas?.ContainsKey(lado+premio)==true){
+ <button class="light" disabled="@busy" @onclick='()=>Gerir("figurinha"+lado,premio)'>Restaurar original</button>
+ }
+ </div>
+ }
+ <p role="status">@msg</p>
+ }
+ </details>
  <details><summary>Histórico da Copa</summary>
  <p>Após o encerramento, abra ou atualize o painel para arquivar o resultado e as fotos.</p>
  @foreach(var h in e.Historico??[]){
@@ -206,9 +241,9 @@ else {
  int stage=-1;
  Evento? e;
  record Linha(string Categoria,string Nome,int Total);
- record Evento(bool Admin,bool Aberto,bool Show,bool Mostrar,DateTimeOffset Fim,string[] Categorias,string[] Nomes,string[] Memoria,string[] Criancas,Dictionary<string,string> Votos,Linha[] Placar,int Ano=2026,Eleitor[]? Eleitores=null,Dictionary<string,string>? Fotos=null,Edicao[]? Historico=null);
+ record Evento(bool Admin,bool Aberto,bool Show,bool Mostrar,DateTimeOffset Fim,string[] Categorias,string[] Nomes,string[] Memoria,string[] Criancas,Dictionary<string,string> Votos,Linha[] Placar,int Ano=2026,Eleitor[]? Eleitores=null,Dictionary<string,string>? Fotos=null,Edicao[]? Historico=null,Dictionary<string,string>? Figurinhas=null);
  List<(string Title,string[]? Names)> Slides=new();
- void Exit(){palco=e=null;homenagem=crianca=pessoa=novo=token=msg="";copiado=null;Slides.Clear();saved=false;}
+ void Exit(){palco=e=null;premio=homenagem=crianca=pessoa=novo=token=msg="";copiado=null;Slides.Clear();saved=false;}
  void Change(string cat,string? name){
    saved=false;msg="";
    if(string.IsNullOrEmpty(name)) e!.Votos.Remove(cat);
@@ -254,6 +289,15 @@ else {
    abriu=false;
    stage=-1;Next();
  }
+ RenderFragment Figurinha(Evento dados,string cat,string lado) => @<div class="adesivo @lado">
+ @if(dados.Figurinhas?.TryGetValue(lado+cat,out var imagem)==true){
+ <img src="@imagem" alt="Figurinha de @Titulo(cat)" />
+ }else{
+ var par=Frases.GetValueOrDefault(cat,Frases[Final]);
+ var item=lado=="E"?par.Esquerda:par.Direita;
+ <span>@item.Icone</span><b>@item.Texto</b>
+ }
+ </div>;
  void Next(){stage++;reveal=false;}
  async Task Reveal(){
    if(busy)return;

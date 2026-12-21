@@ -33,6 +33,37 @@ async function retrato(input){
   }
   throw Error("Imagem grande");
 }
+async function lerFigurinha(id){
+  const input=document.getElementById(id);
+  const f=input.files[0];
+  input.value="";
+  if(!f || f.size>15*1024*1024 || !/^image\/(webp|gif|jpeg|png)$/.test(f.type))
+    throw Error("Arquivo inválido");
+  const img=new Image();
+  const url=URL.createObjectURL(f);
+  try{
+    await new Promise((ok,fail)=>{img.onload=ok;img.onerror=fail;img.src=url;});
+    if(f.size<=120*1024 && Math.max(img.width,img.height)<=2048){
+      return await new Promise((ok,fail)=>{
+        const reader=new FileReader();
+        reader.onload=()=>ok(reader.result);
+        reader.onerror=fail;
+        reader.readAsDataURL(f);
+      });
+    }
+    if(f.type==="image/gif")throw Error("GIF grande");
+    const canvas=document.createElement("canvas");
+    for(const lado of [480,360,240,160]){
+      const k=Math.min(1,lado/Math.max(img.width,img.height));
+      canvas.width=Math.max(1,Math.round(img.width*k));
+      canvas.height=Math.max(1,Math.round(img.height*k));
+      canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);
+      const data=canvas.toDataURL("image/webp",.82);
+      if(data.length<=165000)return data;
+    }
+    throw Error("Arquivo grande");
+  }finally{URL.revokeObjectURL(url);}
+}
 let audio;
 function drum(){
   const ctx=audio||(audio=new (typeof AudioContext==="function"?AudioContext:window.webkitAudioContext)());
