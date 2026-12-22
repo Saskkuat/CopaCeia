@@ -52,16 +52,21 @@ create table if not exists ceia.historico(
  id bigint generated always as identity primary key, ano int not null,
  criado timestamptz not null default clock_timestamp(), dados jsonb not null
 );
+create table if not exists ceia.copias(
+ id bigint generated always as identity primary key,criado timestamptz not null default clock_timestamp(),
+ ano int not null,motivo text not null,dados jsonb not null
+);
 create or replace function public.copa(token text, escolha jsonb default null)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare e ceia.evento; a ceia.acesso; aberto boolean; mostrar boolean; placar jsonb; resultado jsonb;
 begin
+ perform pg_advisory_xact_lock_shared(261224);
  select * into a from ceia.acesso where ativo and ((legado and chave=sha256(convert_to(token,'UTF8'))) or (not admin and convite::text=token)) for update;
  if not found then raise exception 'Token inválido'; end if;
  select * into strict e from ceia.evento where id=1 for share;
  if escolha is not null then
   if a.admin or jsonb_typeof(escolha)<>'object' or (select count(*) from jsonb_object_keys(escolha))<>cardinality(e.categorias)
-   or exists(select from jsonb_each_text(escolha) x where not (x.key=any(e.categorias)) or x.value is null or not(x.value=any(e.nomes)))
+   or exists(select from jsonb_each_text(escolha) x where not (x.key=any(e.categorias)) or x.value is null or lower(btrim(x.value))=lower(btrim(a.nome)) or not(x.value=any(e.nomes)))
   then raise exception 'Cédula inválida'; end if;
   if clock_timestamp()>=e.fim then raise exception 'Encerrada'; end if;
   update ceia.acesso set votos=escolha where chave=a.chave returning * into a;
@@ -71,7 +76,7 @@ begin
  if mostrar then
   with contagem as (
     select x.key categoria,x.value nome,count(*) total from ceia.acesso b cross join lateral jsonb_each_text(b.votos) x
-    where not b.admin and x.key=any(e.categorias) group by 1,2
+    where not b.admin and lower(btrim(x.value)) is distinct from lower(btrim(b.nome)) and x.key=any(e.categorias) group by 1,2
   ), classificados as (
     select *,rank() over(partition by categoria order by total desc) as pos from contagem
   ), linhas as (
@@ -80,18 +85,31 @@ begin
   ) select jsonb_agg(l order by total desc,nome) into placar from linhas l;
  end if;
  resultado:=to_jsonb(e)||case when a.admin then jsonb_build_object(
-  'eleitores',coalesce((select jsonb_agg(jsonb_build_object('id',id,'nome',coalesce(nome,''),'ativo',ativo,'codigo',convite,'votou',votos<>'{}'::jsonb) order by nome) from ceia.acesso where not admin),'[]'::jsonb),
+  'eleitores',coalesce((select jsonb_agg(jsonb_build_object('id',id,'nome',coalesce(nome,''),'ativo',ativo,'codigo',convite,'votou',(select count(*) from jsonb_each_text(votos) where lower(btrim(value)) is distinct from lower(btrim(nome)))=cardinality(e.categorias)) order by nome) from ceia.acesso where not admin),'[]'::jsonb),
   'trajes',coalesce((select jsonb_object_agg(nome,traje) from ceia.trajes),'{}'::jsonb),
   'figurinhas',coalesce((select jsonb_object_agg(lado||categoria,imagem) from ceia.figurinhas),'{}'::jsonb),
   'fotos',coalesce((select jsonb_object_agg(nome,foto) from ceia.fotos),'{}'::jsonb)
- ) else '{}'::jsonb end ||jsonb_build_object('versao',7,'admin',a.admin,'aberto',aberto,'votos',a.votos,
+ ) else jsonb_build_object(
+  'nomes',array(select x from unnest(e.nomes) t(x) where lower(btrim(x)) is distinct from lower(btrim(a.nome))),
+  'fotos',coalesce((select jsonb_object_agg(nome,foto) from ceia.fotos where aberto and nome=any(e.nomes)
+   and lower(btrim(nome)) is distinct from lower(btrim(a.nome))),'{}'::jsonb)
+ ) end ||jsonb_build_object('versao',8,'admin',a.admin,'aberto',aberto,'votos',
+ coalesce((select jsonb_object_agg(key,value) from jsonb_each_text(a.votos) where lower(btrim(value)) is distinct from lower(btrim(a.nome))),'{}'::jsonb),
  'show',a.admin and (not aberto or e.antecipado),'mostrar',mostrar,'placar',coalesce(placar,'[]'::jsonb));
  if a.admin then
   if not aberto and (select dados from ceia.historico where ano=e.ano order by id desc limit 1)
     is distinct from (resultado-'eleitores') then
    insert into ceia.historico(ano,dados) values(e.ano,resultado-'eleitores');
   end if;
-  resultado:=resultado||jsonb_build_object('historico',coalesce((
+  resultado:=resultado||jsonb_build_object(
+  'copias',coalesce((select jsonb_agg(jsonb_build_object('id',id,'ano',ano,'criado',criado,'motivo',motivo) order by id desc) from ceia.copias),'[]'::jsonb),
+  'lendas',coalesce((select jsonb_agg(jsonb_build_object('ano',h.ano,'nomes',(
+   select jsonb_agg(x->>'nome' order by x->>'nome') from jsonb_array_elements(h.dados->'placar') x
+   where x->>'categoria'='Campeão da Ceia' and (x->>'total')::int=(
+    select max((y->>'total')::int) from jsonb_array_elements(h.dados->'placar') y where y->>'categoria'='Campeão da Ceia'
+   )
+  )) order by h.ano) from (select distinct on (ano) ano,dados from ceia.historico where ano<e.ano order by ano,id desc) h),'[]'::jsonb),
+  'historico',coalesce((
    select jsonb_agg(jsonb_build_object('id',id,'ano',ano,'criado',criado) order by id desc) from ceia.historico
   ),'[]'::jsonb));
  end if;
@@ -103,6 +121,7 @@ grant execute on function public.copa(text,jsonb) to anon;
 create or replace function public.definir_fim(token text, prazo timestamptz)
 returns jsonb language plpgsql security definer set search_path='' as $$
 begin
+ perform pg_advisory_xact_lock_shared(261224);
  perform 1 from ceia.acesso where chave=sha256(convert_to(token,'UTF8')) and admin for update;
  if not found then raise exception 'Acesso restrito'; end if;
  if prazo is null or not isfinite(prazo) then raise exception 'Prazo inválido'; end if;
@@ -121,6 +140,7 @@ create or replace function public.gerir_ceia(token text, acao text, alvo uuid, p
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare n text:=btrim(pessoa);
 begin
+ perform pg_advisory_xact_lock_shared(261224);
  perform 1 from ceia.acesso where chave=sha256(convert_to(token,'UTF8')) and admin for update;
  if not found then raise exception 'Acesso restrito'; end if;
  if n is null or length(n) not between 1 and 80 then raise exception 'Nome inválido'; end if;
@@ -203,7 +223,7 @@ end $$;
 revoke all on function public.gerir_ceia(text,text,uuid,text,text) from public,authenticated;
 grant execute on function public.gerir_ceia(text,text,uuid,text,text) to anon;
 
-create or replace function public.versao_ceia() returns int language sql as $$select 7$$;
+create or replace function public.versao_ceia() returns int language sql as $$select 8$$;
 grant execute on function public.versao_ceia() to anon;
 
 create or replace function public.rever_ceia(token text, edicao bigint)
@@ -216,3 +236,72 @@ begin
 end $$;
 revoke all on function public.rever_ceia(text,bigint) from public,authenticated;
 grant execute on function public.rever_ceia(text,bigint) to anon;
+
+-- A consulta periódica não transporta os retratos.
+create or replace function public.prazo_ceia(token text)
+returns jsonb language sql security definer set search_path='' as $$
+ select jsonb_build_object('fim',fim,'aberto',clock_timestamp()<fim) from ceia.evento
+ where exists(select from ceia.acesso where ativo and not admin and
+  ((legado and chave=sha256(convert_to(token,'UTF8'))) or convite::text=token))
+$$;
+revoke all on function public.prazo_ceia(text) from public,authenticated;
+grant execute on function public.prazo_ceia(text) to anon;
+
+-- A restauração só aceita cópias feitas pelo próprio servidor. O mestre e o histórico não são substituídos.
+create or replace function public.edicao_ceia(token text,acao text,ano_atual int,copia bigint,prazo timestamptz)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare e ceia.evento; b jsonb; extras jsonb;
+begin
+ if not exists(select from ceia.acesso where admin and chave=sha256(convert_to(token,'UTF8'))) then
+  raise exception 'Acesso restrito';
+ end if;
+ perform pg_advisory_xact_lock(261224);
+ select * into strict e from ceia.evento where id=1 for update;
+ if ano_atual is distinct from e.ano then raise exception 'Atualize o painel'; end if;
+ if acao='nova' and (clock_timestamp()<e.fim or prazo is null or not isfinite(prazo)
+   or extract(year from prazo at time zone 'America/Sao_Paulo')<>e.ano+1) then
+  raise exception 'Encerre a edição e informe uma data do ano seguinte';
+ end if;
+ if acao='restaurar' then
+  select dados into strict b from ceia.copias where id=copia;
+ end if;
+ if e.fim<=clock_timestamp() then perform public.copa(token,null); end if;
+ insert into ceia.copias(ano,motivo,dados) values(e.ano,case acao
+  when 'nova' then 'Antes da nova edição' when 'restaurar' then 'Antes de restaurar' else 'Manual' end,
+  jsonb_build_object('evento',to_jsonb(e),
+   'acesso',(select jsonb_agg(a) from ceia.acesso a where not admin),
+   'fotos',(select jsonb_agg(f) from ceia.fotos f),
+   'figurinhas',(select jsonb_agg(f) from ceia.figurinhas f),
+   'trajes',(select jsonb_agg(t) from ceia.trajes t)));
+ case acao
+ when 'backup' then null;
+ when 'restaurar' then
+  delete from ceia.acesso where not admin;
+  insert into ceia.acesso select * from jsonb_populate_recordset(null::ceia.acesso,nullif(b->'acesso','null'::jsonb)) where not admin;
+  delete from ceia.evento where id=1;
+  insert into ceia.evento select * from jsonb_populate_record(null::ceia.evento,b->'evento');
+  delete from ceia.fotos;
+  insert into ceia.fotos select * from jsonb_populate_recordset(null::ceia.fotos,nullif(b->'fotos','null'::jsonb));
+  delete from ceia.figurinhas;
+  insert into ceia.figurinhas select * from jsonb_populate_recordset(null::ceia.figurinhas,nullif(b->'figurinhas','null'::jsonb));
+  delete from ceia.trajes;
+  insert into ceia.trajes select * from jsonb_populate_recordset(null::ceia.trajes,nullif(b->'trajes','null'::jsonb));
+ when 'nova' then
+  extras:=jsonb_build_object('Fiscal da Farofa','Quem mais reclama da comida.',
+    'Sumiu na Louça','Quem desaparece na hora de ajudar.',
+    'Patrimônio Histórico','Quem sempre conta as mesmas histórias.',
+    'CEO do Sofá','Quem dorme primeiro depois da ceia.',
+    'Influencer da Família','Quem transforma tudo em conteúdo.',
+    'Ministro da Economia','Quem mais tenta economizar até no presente.');
+  update ceia.evento set ano=e.ano+1,fim=prazo,descricoes=extras||e.descricoes,
+   categorias=e.categorias||array(select x from unnest(array['Fiscal da Farofa','Sumiu na Louça',
+   'Patrimônio Histórico','CEO do Sofá','Influencer da Família','Ministro da Economia']) t(x)
+   where not (x=any(e.categorias))) where id=1;
+  update ceia.acesso set votos='{}',legado=false,convite=case when ativo then gen_random_uuid() else null end where not admin;
+ else raise exception 'Ação inválida';
+ end case;
+ return public.copa(token,null);
+end $$;
+revoke all on function public.edicao_ceia(text,text,int,bigint,timestamptz) from public,authenticated;
+grant execute on function public.edicao_ceia(text,text,int,bigint,timestamptz) to anon;
+notify pgrst,'reload schema';

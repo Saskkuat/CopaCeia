@@ -285,3 +285,42 @@ article:has(.turma) h1{margin:1vh auto 0;color:#ffe2a0;font-weight:bold}
  .moldura{width:10vw}
 }
 @media(prefers-reduced-motion:reduce){.confetes{display:none}}
+.tela{position:fixed;right:12px;top:10px;z-index:10;width:50px;line-height:1;font-size:30px;padding:8px;background:#001d1abf;color:#ffdf99;border:1px solid #e2c488}
+.ver-foto{display:flex;align-items:center;justify-content:center;gap:9px;font:600 15px system-ui;background:#155845;padding:8px}
+.ver-foto img,.opcoes-fotos img,.opcoes-fotos span,.credito img,.letra{width:50px;height:50px;object-fit:cover;border:2px solid #ffdb87;border-radius:50%}
+.seletor{position:fixed;inset:0;z-index:20;overflow:auto;background:#031d1dee;padding:2vh 4vw}
+.seletor section{max-width:820px}
+.seletor .light{position:sticky;top:0}
+.opcoes-fotos{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:10px}
+.opcoes-fotos button{margin:0;padding:8px 5px;background:#0e463d;overflow-wrap:anywhere;font-size:15px}
+.opcoes-fotos img,.opcoes-fotos span{margin:4px auto 8px;display:grid;place-items:center;width:76px;height:76px;background:#93243b;font:32px Georgia}
+article:has(.podio){padding:2vh 4vw}
+article:has(.podio):before,article:has(.janela-creditos):before{display:none}
+.podio{display:flex;gap:5px;max-width:1100px;align-items:flex-end;justify-content:center;margin:1vh auto 2vh}
+.degrau{width:32%;--metal:#e4a171;--altura:5vh}
+.pos-1{--metal:#ffe191;--altura:13vh;order:0}
+.pos-2{--metal:#dae5f4;--altura:9vh}
+.base{background:linear-gradient(110deg,var(--metal),#ffffffb0,var(--metal));color:#412a1a;display:grid;place-items:center;font:900 clamp(18px,3vw,42px) Georgia;border-radius:12px 12px 0 0;min-height:var(--altura);box-shadow:0 6px 0 #24121670}
+.medalhistas{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-bottom:10px;animation:reveal .75s both}
+.medalhistas strong{display:block;color:var(--metal);font:700 clamp(18px,3.2vw,52px) Georgia}
+.pos-1 .medalhistas strong{font-size:clamp(23px,4vw,74px);text-shadow:0 0 18px #ffdb5355}
+.medalhistas img{width:min(16vw,17vh);border-radius:50%;border:4px solid var(--metal)}
+.pos-1 img{width:min(24vw,23vh)}
+.medalhistas span{width:100%;font-size:clamp(13px,1.5vw,19px)}
+.discurso{font:700 clamp(26px,4vw,60px) Georgia;color:#ffda7c;font-variant-numeric:tabular-nums}
+.palmas{position:fixed;inset:auto 0 0;display:flex;justify-content:space-evenly;font-size:clamp(23px,5vw,85px);pointer-events:none}
+.palmas span{animation:bater .25s calc(var(--i)*-.08s) alternate infinite}
+@keyframes bater{from{transform:translateY(38%) rotate(-12deg)}to{transform:translateY(0) rotate(10deg) scale(1.08)}}
+article:has(.janela-creditos){padding:1vh 2vw}
+.janela-creditos{height:56vh;overflow:hidden;mask-image:linear-gradient(transparent,black 10%,black 90%,transparent)}
+.rolagem{animation:creditos var(--duracao) linear both;padding-top:56vh}
+@keyframes creditos{from{transform:translateY(0)}to{transform:translateY(calc(-100% + 56vh))}}
+.janela-creditos.manual{overflow:auto}
+.manual .rolagem{animation:none;padding-top:2vh}
+.credito{display:flex;align-items:center;gap:20px;width:min(95%,700px);margin:22px auto;text-align:left;font-size:clamp(17px,3vw,35px)}
+.credito strong{flex:1;font-family:Georgia}
+.credito img,.letra{width:clamp(58px,10vw,105px);height:auto;aspect-ratio:1;display:grid;place-items:center;background:#95233d}
+.credito span{color:#ffe096}
+.fecho{min-height:56vh;display:grid;align-content:center;font-size:clamp(18px,2.5vw,36px);max-width:850px;margin:auto}
+.fecho h2{font-size:1.8em;color:#ffdc83}
+@media(max-width:600px){.credito{gap:7px}.podio{gap:3px}.base{font-size:16px}.tela{font-size:22px;top:0;right:0;width:36px}}

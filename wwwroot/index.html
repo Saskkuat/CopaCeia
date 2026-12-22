@@ -39,6 +39,7 @@
    });
  }
  carregar("ceia.js?v=BUILD_ID")
+   .then(()=>carregar("gala.js?v=BUILD_ID"))
    .then(()=>carregar("_framework/blazor.webassembly.js?v=BUILD_ID"))
    .then(()=>{
      estado.textContent="Carregando os arquivos do painel…";

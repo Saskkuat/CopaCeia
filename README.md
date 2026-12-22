@@ -10,22 +10,30 @@ Execute no Windows a partir da pasta do projeto.
 powershell -ExecutionPolicy Bypass -File .\Publicar.ps1
 ```
 
-Mantenha o projeto atual. O script lê o CSV privado, associa nomes pelos hashes dos 25 códigos e copia a migração para o SQL Editor do Supabase. Cole em uma consulta nova, execute e aguarde Success. Volte ao terminal e pressione Enter. O script valida a versão da API antes de enviar a branch main para o GitHub. Não execute o antigo instalar.sql novamente.
+Mantenha o projeto atual. Se a versão do banco for anterior a 8, cole o SQL copiado pelo script em uma nova consulta no Supabase e clique em Run. Após Success, volte ao terminal e pressione Enter. Não execute o antigo instalar.sql.
 
-A migração mantém a data e as permissões atuais. ceia.antes_v3 conserva as cédulas originais. As escolhas antigas de Thiago passam para Thiago Guinho. Tiago Penguim entra como candidato e eleitor. A escolha direta de campeão sai das cédulas ativas. Cada vitória em uma categoria vale um ponto para cada líder empatado. O último slide mostra todos os campeões com a maior pontuação.
+## Antes da festa
 
-## Usar o painel
+- Em Eleitores, confira os nomes vinculados. O sistema compara o nome do eleitor ao do candidato, ignorando maiúsculas e espaços nas extremidades. Uma escolha em si mesmo deixa de contar e fica pendente para correção. Cada eleitor precisa de um token individual. Desativar o acesso mantém a candidatura.
+- Todos os eleitores com token válido podem ver as fotos dos candidatos enquanto a votação está aberta. Retratos exclusivos das homenagens não são enviados na cédula.
+- Proteja o token mestre. Ele permite consultar resultados e alterar ou restaurar uma edição inteira. Mantenha os links individuais em privado.
+- No notebook, abra o painel e entre em Ensaiar com resultados fictícios. O ensaio usa nomes, fotos, trajes e músicas da edição, sem enviar votos ou gravar vencedores. A prévia usa os votos reais e só aparece se a visualização antecipada estiver autorizada.
+- Para a TV, conecte o notebook por HDMI e selecione a TV como saída de áudio. Clique em ⛶ para usar tela cheia. Use os botões da página para conduzir a apresentação. A abertura toca sinos e o pódio usa uma fanfarra curta. O volume dos efeitos é ajustável antes de iniciar.
 
-- Em Eleitores, abra um nome para copiar o link, alterar o vínculo ou renovar o token. Renovar invalida também o código do CSV e preserva a cédula. O CSV original não acompanha novos cadastros. Um novo eleitor recebe direito a voto. A lista de candidatos continua independente.
-- Cada link contém uma credencial individual. Envie em particular. O navegador retira o fragmento após a leitura. O banco guarda o código compartilhável na tabela privada ceia.acesso para o administrador poder copiá-lo novamente. Proteja o acesso mestre e troque a senha inicial por uma longa e exclusiva.
-- Em Fotos da premiação, selecione a pessoa e escolha um JPEG, PNG ou WebP de até 15 MB. O navegador recorta o centro e envia um JPEG quadrado de 420 pixels. Os retratos usam o nome como vínculo e ficam disponíveis no painel e na cerimônia.
-- Atualize o painel depois do encerramento. O Supabase registra em ceia.historico a edição, categorias, resultados, homenagens e fotos. O arquivo não inclui tokens nem votos individuais. Se o resultado ou as fotos mudarem, a versão anterior é mantida. Em Histórico da Copa, reveja a apresentação ou baixe uma cópia JSON. Guarde o arquivo em local privado.
-- Antes de iniciar um novo ano, confira a apresentação arquivada, baixe o JSON e faça backup do banco. A versão atual administra uma edição ativa. Uma nova edição exige uma migração própria para iniciar o novo ano com cédulas limpas, mantendo ceia.historico.
+## Na cerimônia
+
+Depois do prazo, inicie a premiação novamente para buscar o placar final. Uma sessão já iniciada mantém os dados do momento em que foi aberta.
+
+Revele os lugares manualmente, do bronze ao ouro. Pessoas empatadas dividem o mesmo degrau. A Lenda da Ceia é calculada pelo número de categorias vencidas. A entrega do primeiro lugar toca os aplausos. Iniciar o discurso interrompe o som e abre 30 segundos de fala, com sinal musical ao terminar. No final, os créditos podem ser revistos manualmente. Baixe a montagem oficial dos vencedores em PNG pelo painel ou pelos créditos. Imagens geradas em ensaio ou prévia recebem uma identificação.
+
+## Preservar os resultados
+
+O histórico registra versões da edição encerrada, incluindo fotos e placares. O JSON baixado em Histórico é uma recordação da apresentação, sem tokens nem cédulas individuais.
+
+Em Backup, restauração e nova edição, crie cópias privadas no próprio Supabase. Elas contêm a edição ativa, cédulas, links, fotos, trajes e figurinhas. A restauração substitui esses dados e preserva o mestre, os arquivos históricos e as outras cópias. Uma cópia de segurança é criada antes de restaurar ou abrir outro ano. Esses backups não protegem contra a perda do projeto Supabase inteiro.
+
+Só crie a próxima edição após encerrar a atual. Candidatos, eleitores, configurações e fotos continuam disponíveis. Os códigos antigos deixam de funcionar e as cédulas começam vazias. Distribua os novos links. A partir de 2027 são incluídas seis categorias adicionais e o histórico do troféu itinerante. Não é necessário alterar o código a cada ano.
 
 ## Publicar
 
 No GitHub, selecione Settings → Pages → Build and deployment → GitHub Actions. Para repositório vazio com origin configurado, use `git push -u origin main`. Se houver histórico remoto, integre-o primeiro. Acompanhe Actions e acesse https://saskkuat.github.io/CopaCeia/ após o deploy.
-
-## Conferir antes da festa
-
-Em um projeto de teste envie duas cédulas diferentes com o mesmo código. Entre novamente e confira se só a última ficou registrada. Teste outro código, desative as parciais e antecipe o prazo para o passado. Confirme que o servidor recusa alterações e que só o administrador vê o placar final. Atualize o painel antes de projetar. A apresentação mantém o placar carregado e revela todos os empatados. Uma parcial já carregada pode continuar visível até atualizar a página.

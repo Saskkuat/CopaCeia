@@ -73,6 +73,28 @@ function categorias(d){
   for(const nome of d.categorias)if(!ordem.some(g=>g[0]===nome))ordem.push([nome,""]);
   return ordem;
 }
+function galeria(label,select,nomes,fotos){
+  const abrir=texto("button","Ver candidatos com foto",label);
+  abrir.className="ver-foto";abrir.type="button";
+  abrir.onclick=()=>{
+    const caixa=document.createElement("div");
+    caixa.className="seletor";caixa.setAttribute("role","dialog");
+    const sec=texto("section","",caixa);
+    const voltar=texto("button","Voltar à cédula",sec);
+    voltar.className="light";
+    voltar.onclick=()=>{caixa.remove();abrir.focus();};
+    const lista=texto("div","",sec);lista.className="opcoes-fotos";
+    for(const n of nomes){
+      const b=texto("button","",lista);
+      if(fotos[n]){
+        const img=texto("img","",b);img.src=fotos[n];img.alt="";
+      }else texto("span",n[0],b);
+      b.append(n);
+      b.onclick=()=>{select.value=n;select.onchange();voltar.onclick();};
+    }
+    document.body.appendChild(caixa);voltar.focus();
+  };
+}
 function renderizar(d,modo){
   el("login").hidden=true;
   el("painel").hidden=false;
@@ -91,6 +113,7 @@ function renderizar(d,modo){
     label.className="categoria";
     texto("span",(d.descricoes||{})[nome]||pista,label);
     const select=texto("select","",label);
+    if(d.fotos)galeria(label,select,nomes,d.fotos);
     select.required=true;
     select.add(new Option("Escolha alguém",""));
     for(const pessoa of nomes)select.add(new Option(pessoa,pessoa));
@@ -98,7 +121,7 @@ function renderizar(d,modo){
     select.onchange=()=>{el("aviso").textContent="";progresso();};
     campos.set(nome,select);
   });
-  if(Object.keys(d.votos).length)el("aviso").textContent="Voto registrado. Você pode alterá-lo até o encerramento.";
+  if(Object.keys(d.votos).length)el("aviso").textContent=Object.keys(d.votos).length===lista.length?"Voto registrado. Você pode alterá-lo até o encerramento.":"Escolhas pendentes. Confira e salve novamente.";
 }
 async function consultar(modo){
   if(modo==="salvar" && verificacao)verificacao.abort();
@@ -124,13 +147,17 @@ async function consultar(modo){
       body.escolha={};
       campos.forEach((c,n)=>body.escolha[n]=c.value);
     }
-    const r=await fetch(config.Url.replace(/\/$/,"")+"/rest/v1/rpc/copa",{
+    const r=await fetch(config.Url.replace(/\/$/,"")+"/rest/v1/rpc/"+(modo==="prazo"?"prazo_ceia":"copa"),{
       method:"POST",headers:{apikey:config.Key,"Content-Type":"application/json"},
       body:JSON.stringify(body),signal:controller.signal
     });
     if(!r.ok)throw Error();
-    const d=await r.json();
+    let d=await r.json();
     if(modo==="prazo" && verificacao!==controller)return;
+    if(modo==="prazo"){
+      if(!d){el("cedula").hidden=true;el("fim").textContent="Acesso vencido. Peça o link atualizado.";evento=null;return;}
+      d={...evento,...d};
+    }
     if(d.admin){
       token="";el("codigo").value="";
       el("aviso").textContent="Para administrar a ceia, abra o painel completo e entre com seu token mestre.";

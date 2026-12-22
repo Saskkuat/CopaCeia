@@ -26,8 +26,10 @@
 else if (stage>=0)
 {
  var slide=Slides[stage];
+ var lugares=slide.Names==null?Podio(palco!,slide.Title):Array.Empty<Lugar>();
  var top=palco!.Placar.Where(x=>x.Categoria==slide.Title).OrderByDescending(x=>x.Total).ToArray();
  var nomes=slide.Names ?? top.TakeWhile(x=>x.Total==top[0].Total).Select(x=>x.Nome).ToArray();
+ <button class="tela" title="Alternar tela cheia" aria-label="Alternar tela cheia" @onclick="Tela">⛶</button>
  @if(stage==0){
  <div class="cortinas @(abriu ? "abertas" : "")">
  <div class="veludo esquerda" aria-hidden="true"></div>
@@ -55,9 +57,33 @@ else if (stage>=0)
  @foreach(var lado in Lados){@Figurinha(palco,slide.Title,lado)}
  </div>
  }
- <small>@(palco.Aberto?"ENSAIO":"PREMIAÇÃO") · @palco.Ano · @(stage+1) / @Slides.Count</small>
+ <small>@Selo · @palco.Ano · @(stage+1) / @Slides.Count</small>
  <h1>@Titulo(slide.Title)</h1>
+ @if(slide.Title==Final && palco.Ano>2026 && palco.Lendas?.LastOrDefault(h=>h.Nomes?.Length>0) is Campeoes anterior){
+ <p>🏆 Troféu itinerante de @anterior.Ano · @string.Join(" e ",anterior.Nomes!)</p>
+ }
  @if(slide.Names==null){<p class="pista">@Descricao(slide.Title,palco)</p>}
+ @if(lugares.Length>0){
+ <div class="podio">
+ @foreach(var lugar in lugares.OrderBy(x=>x.Posicao==2?0:x.Posicao==1?1:2)){
+ var visivel=lugar.Posicao==1?reveal:exibidos>lugares.Length-lugar.Posicao;
+ <div class="degrau pos-@lugar.Posicao">
+ @if(visivel){
+ <div class="medalhistas">
+ @foreach(var pessoaPremiada in lugar.Nomes){
+ <div>
+ @if(palco.Fotos?.TryGetValue(pessoaPremiada,out var fotoPodio)==true){<img alt="" src="@fotoPodio" />}
+ <strong>@pessoaPremiada</strong>
+ </div>
+ }
+ <span>@lugar.Total @(slide.Title==Final?"vitória(s)":"voto(s)")</span>
+ </div>
+ }
+ <div class="base">@(visivel?new[]{"🥇","🥈","🥉"}[lugar.Posicao-1]:"✦") @(lugar.Posicao)º</div>
+ </div>
+ }
+ </div>
+ }
  @if(slide.Names!=null || reveal){
  @if(slide.Title==Festa){
  var ganhos=Trofeus(palco);
@@ -67,25 +93,26 @@ else if (stage>=0)
  <i style="left:@((j*37)%100)%;animation-delay:@(j*71)ms;animation-duration:@(3200+j%7*380)ms"></i>
  }
  </div>
- <p class="agradecimento">Obrigado por cada voto, cada risada e cada história que vai render assunto até o próximo Natal!</p>
- <div class="turma">
- @for(int i=0;i<nomes.Length;i++){
- var nome=nomes[i];
+ <div class="janela-creditos @(manualCreditos || !animar?"manual":"")" @key="rodadaCreditos">
+ <div class="rolagem" style="--duracao:@(Math.Max(25,nomes.Length*2+12))s">
+ <h2>Copa da Ceia · @palco.Ano</h2>
+ <p>Com a participação especial de</p>
+ @foreach(var nome in nomes){
  var total=ganhos.GetValueOrDefault(nome);
- var lenda=total>0 && total==maior;
- <div class="lembranca @(lenda?"coroado":"")" style="--ordem:@i">
- <div class="moldura">
- @if(palco.Fotos?.TryGetValue(nome,out var retrato)==true){
- <img src="@retrato" alt="" />
- }else{<span aria-hidden="true">@nome.FirstOrDefault()</span>}
- @if(lenda){<b title="Lenda da Ceia" aria-label="Lenda da Ceia">👑</b>}
- @if(total>0){<em aria-label="@($"{total} troféus")">🏆 × @total</em>}
- </div>
+ <div class="credito">
+ @if(palco.Fotos?.TryGetValue(nome,out var retrato)==true){<img src="@retrato" alt="" />}
+ else{<span class="letra">@nome.FirstOrDefault()</span>}
  <strong>@nome</strong>
+ @if(total>0){<span>@(total==maior?"👑 ":"")🏆 × @total</span>}
  </div>
  }
- </div>
- <p class="boas-festas">Feliz Natal, família! <span>✦</span> Até a Copa da Ceia de @(palco.Ano+1)!</p>
+ @if(palco.Memoria.Length>0){<h3>Sempre em nossos corações</h3><p>@string.Join(" · ",palco.Memoria)</p>}
+ @if(palco.Criancas.Length>0){<h3>Estrelinhas da ceia</h3><p>@string.Join(" · ",palco.Criancas)</p>}
+ <div class="fecho"><h2>Feliz Natal, família!</h2><p>Obrigado por cada voto, cada risada e cada história que vamos contar de novo no próximo Natal.</p>
+ <strong>Até a Copa da Ceia de @(palco.Ano+1)!</strong></div>
+ </div></div>
+ @if(animar){<button class="back" @onclick="()=>{manualCreditos=!manualCreditos;rodadaCreditos++;}">@(manualCreditos?"Reiniciar créditos":"Ler no meu ritmo")</button>}
+ @if(maior>0){<button @onclick="()=>FotoOficial(palco,simulacao)">Baixar foto dos campeões</button>}
  }else if(slide.Title==Elenco && animar){
  <div class="passarela" @key="rodada" style="--total:@nomes.Length">
  <div class="luzes"></div>
@@ -95,7 +122,7 @@ else if (stage>=0)
  }
  <div class="aplausos">✦　Uma salva de palmas!　✦</div>
  </div>
- }else{
+ }else if(slide.Names!=null || lugares.Length==0){
  <div class="@(slide.Title==Elenco?"elenco":"laureados")" aria-live="polite">
  @foreach(var nome in nomes){
  <div class="winner" style="--ordem:@Array.IndexOf(nomes,nome)">
@@ -110,16 +137,27 @@ else if (stage>=0)
  @Mixer()
  <button class="back" disabled="@(destino>=0)" @onclick="Repetir">↻ Repetir apresentação</button>
  }
- @if(top.Length>0 && slide.Names==null){<p>@(nomes.Length>1?"Empate · ":"")@top[0].Total @(slide.Title==Final?"categoria(s) vencida(s)":"voto(s)")</p>}
- @if(stage+1<Slides.Count){<button disabled="@(destino>=0)" @onclick="Avancar">@(slide.Title==Final?"Celebrar com todos →":"Avançar →")</button>}
+ @if(slide.Names==null && lugares.Length>0){
+ @if(palmas){
+ <div class="palmas" aria-hidden="true">@for(int i=0;i<13;i++){<span style="--i:@i">👏</span>}</div>
+ <div class="confetes" aria-hidden="true">@for(int i=0;i<38;i++){<i style="left:@(i*37%100)%;animation-duration:@(2300+i%6*360)ms"></i>}</div>
+ }
+ @if(segundosDiscurso is int tempo){
+ <div class="discurso" role="timer">🎤 @(tempo==0?"Tempo esgotado!":$"Discurso · {tempo}s")</div>
+ }
+ <button class="light" @onclick="Discurso">🎤 @(segundosDiscurso==null?"Discurso do vencedor · 30s":"Reiniciar discurso")</button>
+ <button class="back" @onclick='()=>Efeito("silencio")'>■ Parar som</button>
+ }
+ @if(stage+1<Slides.Count){<button disabled="@(destino>=0)" @onclick="Avancar">@(slide.Title==Final?"Créditos finais →":"Avançar →")</button>}
  } else if(busy){
  <div class="drum" aria-hidden="true"><b></b><i></i></div>
  <p>Rufem os tambores…</p>
  @Mixer()
  <button @onclick="Pular">Revelar agora</button>
  } else {
- <button disabled="@(destino>=0)" @onclick="Reveal">🥁 Revelar vencedor</button>
+ <button disabled="@(destino>=0)" @onclick="MostrarLugar">@(lugares.Length==0?"Ver resultado":exibidos+1<lugares.Length?$"Revelar {lugares.Length-exibidos}º lugar":"🥁 Revelar vencedor")</button>
  }
+ <div role="status">@recado</div>
  <button class="back" disabled="@(busy || destino>=0)" @onclick="SairPalco">Voltar ao painel</button>
  </article>
  }
@@ -184,7 +222,7 @@ else {
  </div>
  }
  }
- <p>As opções de exibição ficam salvas neste navegador. As fotos ficam no painel do administrador.</p>
+ <p>As opções de exibição ficam salvas neste navegador. Eleitores com token veem apenas as fotos dos candidatos disponíveis.</p>
  <label>Pessoa<select @bind="pessoa"><option value="">Escolha um nome</option>
  @foreach(var n in Pessoas){<option>@n</option>}
  </select></label>
@@ -230,6 +268,24 @@ else {
  <p role="status">@msg</p>
  }
  </details>
+ <details><summary>Backup, restauração e nova edição</summary>
+ <p>O backup fica no Supabase e inclui os votos, links, configurações, fotos e trajes da edição ativa. Restaurar uma cópia preserva o histórico e o token mestre.</p>
+ <button disabled="@busy" @onclick='()=>Administrar("backup")'>Criar backup agora</button>
+ @foreach(var c in e.Copias??[]){
+ <button disabled="@busy" class="light" @onclick='()=>Administrar("restaurar",c)'>Restaurar #@c.Id · @c.Ano · @c.Motivo · @c.Criado.ToOffset(TimeSpan.FromHours(-3)).ToString("dd/MM/yy HH:mm")</button>
+ }
+ <h3>Copa da Ceia @(e.Ano+1)</h3>
+ <p>Após o encerramento, reutilize os cadastros com novos links e uma votação em branco. A edição anterior será arquivada.</p>
+ @if(e.Ano==2026){<p>Em 2027 entram Fiscal da Farofa, Sumiu na Louça, Patrimônio Histórico, CEO do Sofá, Influencer da Família e Ministro da Economia.</p>}
+ <label>Encerramento em Brasília<input type="datetime-local" @bind="novaData" /></label>
+ <button disabled="@(busy || e.Aberto || novaData.Year!=e.Ano+1)" @onclick='()=>Administrar("nova")'>Criar edição @(e.Ano+1)</button>
+ <p role="status">@adminStatus</p>
+ </details>
+ @if(e.Ano>2026 && e.Lendas?.Length>0){
+ <details><summary>🏆 Troféu itinerante</summary>
+ @foreach(var ano in e.Lendas){<p>@ano.Ano · @(ano.Nomes==null?"Sem vencedor":string.Join(" e ",ano.Nomes))</p>}
+ </details>
+ }
  <details><summary>Histórico da Copa</summary>
  <p>Após o encerramento, abra ou atualize o painel para arquivar o resultado e as fotos.</p>
  @foreach(var h in e.Historico??[]){
@@ -244,7 +300,7 @@ else {
  <button disabled="@busy">Salvar prazo</button>
  </form></details>
  }
- @if(e.Show){
+ @if(e.Admin){
  <label class="opcao"><input type="checkbox" @bind="animar" /> Ativar animações da apresentação</label>
  <details><summary>Trajes do tapete vermelho</summary>
  <p>Escolha o traje de cada pessoa. A passarela usa as fotos cadastradas e a opção de animações ativada.</p>
@@ -276,7 +332,16 @@ else {
  <p>Ao recarregar, as duas faixas voltam aos MP3 do site.</p>
  <p role="status">@msg</p>
  </details>
- <button disabled="@(busy || escolhasTraje.Count>0)" @onclick="()=>Start(e)">🏆 Iniciar premiação</button>}
+ <label>Volume de aplausos e música · @intensidade%<input type="range" min="0" max="100" @bind="intensidade" @bind:event="oninput" /></label>
+ <button class="light" disabled="@(busy || escolhasTraje.Count>0)" @onclick="()=>Start(Simular(e),true)">Ensaiar com resultados fictícios</button>
+ @if(e.Show){
+ <button disabled="@(busy || escolhasTraje.Count>0)" @onclick="Oficial">@(e.Aberto?"Prévia com votos reais":"🏆 Iniciar premiação")</button>
+ }
+ @if(!e.Aberto && e.Placar.Length>0){
+ <button disabled="@busy" @onclick="()=>FotoOficial(e)">Baixar foto oficial dos campeões</button>
+ <p role="status">@adminStatus</p>
+ }
+ }
  @if(e.Admin && e.Mostrar){
  <details><summary>@(e.Aberto?"Parciais":"Resultado final")</summary>
  @foreach(var cat in Ordenar(e).Append(Final)){
@@ -286,6 +351,8 @@ else {
  </details>}
  @if(!e.Admin && e.Aberto){
  <p><strong>Vote em todas as @e.Categorias.Length categorias.</strong><br/>Escolha um nome em cada uma e toque em “Salvar voto” no final.</p>
+ <p>Não é permitido votar em si mesmo. Se o seu nome aparecer, avise o organizador.</p>
+ @if(e.Votos.Count>0 && Faltam>0){<p>Confira as escolhas pendentes e salve novamente.</p>}
  <div class="andamento">
  <span>@(e.Categorias.Length-Faltam) de @e.Categorias.Length preenchidas</span>
  <span>Tempo restante <strong role="timer">@restante</strong></span>
@@ -295,11 +362,24 @@ else {
  @foreach(var (cat,numero) in Ordenar(e).Select((c,i)=>(c,i+1))){
  <label class="categoria" @key="cat">@numero. @cat
  <span>@Descricao(cat,e)</span>
+ <button type="button" class="ver-foto" @onclick="()=>categoriaFotos=cat">
+ @if(e.Votos.TryGetValue(cat,out var escolhido) && e.Fotos?.TryGetValue(escolhido,out var rosto)==true){<img alt="" src="@rosto" />}
+ Ver candidatos com foto</button>
  <select required value="@e.Votos.GetValueOrDefault(cat)" @onchange="a=>Change(cat,a.Value?.ToString())">
  <option value="">Escolha alguém</option>
  @foreach(var name in candidatos){<option value="@name">@name</option>}
  </select></label>
  }
+ @if(categoriaFotos!=""){
+ <div class="seletor" role="dialog" aria-modal="true" aria-label="Escolher candidato">
+ <section><button class="light" type="button" @onclick='()=>categoriaFotos=""'>Voltar à cédula</button>
+ <h2>@categoriaFotos</h2>
+ <div class="opcoes-fotos">
+ @foreach(var n in candidatos){
+ <button type="button" @onclick='()=>{Change(categoriaFotos,n);categoriaFotos="";}'>
+ @if(e.Fotos?.TryGetValue(n,out var fotoNome)==true){<img src="@fotoNome" alt=""/>}else{<span>@n.FirstOrDefault()</span>}
+ @n</button>}
+ </div></section></div>}
  <div class="lenda"><strong>🏆 @(e.Categorias.Length+1). @Titulo(Final)</strong>
  <p>@Descricao(Final,e) O prêmio vai automaticamente para quem vencer mais categorias.</p></div>
  <p aria-live="polite" class="pendencias">
@@ -326,14 +406,14 @@ else {
 
 @code {
  bool Demo=>string.IsNullOrWhiteSpace(Config["Url"]);
- string token="",msg="";
+ string token="",msg="",categoriaFotos="";
  bool busy,reveal,saved,abriu;
  int stage=-1;
  Evento? e;
  record Linha(string Categoria,string Nome,int Total);
- record Evento(bool Admin,bool Aberto,bool Show,bool Mostrar,DateTimeOffset Fim,string[] Categorias,string[] Nomes,string[] Memoria,string[] Criancas,Dictionary<string,string> Votos,Linha[] Placar,int Ano=2026,Eleitor[]? Eleitores=null,Dictionary<string,string>? Fotos=null,Edicao[]? Historico=null,Dictionary<string,string>? Figurinhas=null,Dictionary<string,string>? Descricoes=null,Dictionary<string,string>? Trajes=null);
+ record Evento(bool Admin,bool Aberto,bool Show,bool Mostrar,DateTimeOffset Fim,string[] Categorias,string[] Nomes,string[] Memoria,string[] Criancas,Dictionary<string,string> Votos,Linha[] Placar,int Ano=2026,Eleitor[]? Eleitores=null,Dictionary<string,string>? Fotos=null,Edicao[]? Historico=null,Dictionary<string,string>? Figurinhas=null,Dictionary<string,string>? Descricoes=null,Dictionary<string,string>? Trajes=null,Copia[]? Copias=null,Campeoes[]? Lendas=null);
  List<(string Title,string[]? Names)> Slides=new();
- void Exit(){escolhasTraje.Clear();palco=e=null;texto=categoriaTexto=premio=homenagem=crianca=pessoa=novo=token=msg="";copiado=null;Slides.Clear();saved=false;}
+ void Exit(){categoriaFotos=adminStatus="";escolhasTraje.Clear();palco=e=null;texto=categoriaTexto=premio=homenagem=crianca=pessoa=novo=token=msg="";copiado=null;Slides.Clear();saved=false;}
  void Change(string cat,string? name){
    saved=false;msg="";
    if(string.IsNullOrEmpty(name)) e!.Votos.Remove(cat);
@@ -361,7 +441,8 @@ else {
      using var res=await Http.SendAsync(req);
      res.EnsureSuccessStatusCode();
      e=await res.Content.ReadFromJsonAsync<Evento>();
-     saved=e!.Votos.Count>0;
+     saved=e!.Votos.Count>0 && Faltam==0;
+     novaData=new(e.Ano+1,12,24,20,0,0);
      candidatos=OrdenarNomes(e.Nomes);
      Sincronizar(res.Headers.Date);
      fimLocal=e.Fim.ToOffset(TimeSpan.FromHours(-3)).DateTime;
@@ -370,7 +451,8 @@ else {
    }catch{msg=editarFim?"Não foi possível confirmar o prazo. Atualize o painel.":save?"Não foi possível confirmar o voto. Confira o prazo e atualize.":"Confira o token e a conexão.";}
    finally{busy=false;}
  }
- void Start(Evento dados){
+ void Start(Evento dados,bool teste=false){
+   simulacao=teste;
    palco=dados;
    Slides.Clear();
    if(dados.Memoria.Length>0)Slides.Add((Memorial,dados.Memoria));
@@ -440,7 +522,7 @@ else {
  <span>@item.Icone</span><b>@item.Texto</b>
  }
  </div>;
- void Next(){stage++;reveal=false;}
+ void Next(){LimparCena();stage++;reveal=false;}
  void Reveal(){
    if(busy || destino>=0)return;
    busy=true;

@@ -1,4 +1,4 @@
-﻿name: Copa da Ceia
+name: Copa da Ceia
 on:
   push:
     branches: [main]
@@ -13,6 +13,16 @@ jobs:
     environment: github-pages
     steps:
       - uses: actions/checkout@v4
+      - name: Testar a migração em um PostgreSQL descartável
+        run: |
+          docker run -d --name ceia-ci -e POSTGRES_PASSWORD="$(openssl rand -hex 24)" postgres:16
+          trap 'docker rm -f ceia-ci' EXIT
+          for i in {1..60}; do
+            docker exec ceia-ci pg_isready -h 127.0.0.1 -U postgres && break
+            sleep 1
+          done
+          { echo 'create role anon; create role authenticated;'; cat setup.sql setup.sql teste-edicoes.sql; } |
+            docker exec -i ceia-ci psql -U postgres -v ON_ERROR_STOP=1
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
@@ -26,6 +36,8 @@ jobs:
           test -s leve.js
           test -s audio/tambores.mp3
           test -s audio/trompetes.mp3
+          test -s audio/aplausos.mp3
+          test -s gala.js
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist/wwwroot

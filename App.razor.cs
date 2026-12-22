@@ -8,7 +8,7 @@ public partial class App : IDisposable
 {
     // O banco e os registros de edições anteriores usam esta chave.
     const string Final = "Campeão da Ceia";
-    const string Festa = "Todo mundo na festa!";
+    const string Festa = "Créditos finais";
     static Dictionary<string,int> Trofeus(Evento dados)
     {
         var ganhos=new Dictionary<string,int>();
@@ -71,6 +71,11 @@ public partial class App : IDisposable
     async Task Contar()
     {
         while(await relogio.WaitForNextTickAsync()){
+            if(segundosDiscurso is >0){
+                segundosDiscurso=Math.Max(0,(int)Math.Ceiling((limiteDiscurso-DateTimeOffset.UtcNow).TotalSeconds));
+                if(segundosDiscurso==0)await FimDiscurso();
+                StateHasChanged();
+            }
             if(e is not {Admin:false,Aberto:true} atual || busy)continue;
             AtualizarRelogio();
             StateHasChanged();
@@ -79,14 +84,15 @@ public partial class App : IDisposable
             proximaConsulta=agora.AddSeconds(5);
             try {
                 // Apenas sincroniza o prazo. Preserva escolhas ainda não enviadas.
-                using var req=new HttpRequestMessage(HttpMethod.Post,Config["Url"]!.TrimEnd('/')+"/rest/v1/rpc/copa");
+                using var req=new HttpRequestMessage(HttpMethod.Post,Config["Url"]!.TrimEnd('/')+"/rest/v1/rpc/prazo_ceia");
                 req.Headers.Add("apikey",Config["Key"]);
                 req.Content=JsonContent.Create(new {token=token.Trim()});
                 using var res=await Http.SendAsync(req);
                 res.EnsureSuccessStatusCode();
-                var dados=await res.Content.ReadFromJsonAsync<Evento>();
-                if(dados==null || !ReferenceEquals(e,atual) || busy)continue;
-                e=atual with {Fim=dados.Fim,Aberto=dados.Aberto,Mostrar=dados.Mostrar,Placar=dados.Placar};
+                var dados=await res.Content.ReadFromJsonAsync<Prazo>();
+                if(!ReferenceEquals(e,atual) || busy)continue;
+                if(dados==null){Exit();msg="Acesso vencido. Peça o link da edição atual.";StateHasChanged();continue;}
+                e=atual with {Fim=dados.Fim,Aberto=dados.Aberto};
                 Sincronizar(res.Headers.Date);
                 if(!dados.Aberto){msg="Votação encerrada. Só contam os votos salvos.";StateHasChanged();}
             } catch(HttpRequestException){ /* O banco confere o prazo em cada envio. */ }
@@ -123,9 +129,10 @@ public partial class App : IDisposable
     void PrepararSom(string faixa){
         pendente=faixa;avisoSom="";execucao++;
     }
-    void Abrir(){
+    async Task Abrir(){
         abriu=true;
         if(Slides[stage].Title==Elenco)PrepararSom("trompetes");
+        else await Efeito("abertura");
     }
     int rodada;
     string Faixa=>Slides[stage].Title==Elenco?"trompetes":"tambores";
@@ -161,15 +168,19 @@ public partial class App : IDisposable
         execucao++;pendente="";avisoSom="";
         try{await JS.InvokeVoidAsync("pararTrilha");}catch(JSException){}
     }
-    async Task SairPalco(){await Parar();stage=-1;busy=false;}
-    async Task Pular(){await Parar();busy=false;reveal=true;}
+    async Task SairPalco(){
+        LimparCena();await Parar();await Efeito("silencio");
+        try{await JS.InvokeVoidAsync("gala.sair");}catch(JSException){}
+        stage=-1;busy=false;
+    }
+    async Task Pular(){await Parar();await Ouro();}
     async Task Tocar(string faixa,int id){
         string resultado;
         try{resultado=await JS.InvokeAsync<string>("tocarTrilha",faixa,volume[faixa],youtube[faixa]);}
         catch(JSException){resultado="erro";}
         if(execucao!=id)return;
         if(resultado=="erro")avisoSom="Não foi possível reproduzir a faixa. Você pode avançar manualmente ou escolher um arquivo local no painel.";
-        else if(faixa=="tambores" && resultado=="fim"){busy=false;reveal=true;}
+        else if(faixa=="tambores" && resultado=="fim"){await Ouro();}
         StateHasChanged();
     }
     Evento? palco;
@@ -191,11 +202,18 @@ public partial class App : IDisposable
         ["Melhor Risada"]=new(new("🤣","Eu ia ficar sério"),new("🦭","Foca no assunto!")),
         [Memorial]=new(new("🕊️","Sempre presente"),new("🤍","Saudade eterna")),
         [Infancia]=new(new("🧸","Turma da bagunça"),new("🌟","Brilho da ceia")),
+        ["Fiscal da Farofa"]=new(new("🧐","Faltou sal"),new("🍽️","Vou provar de novo")),
+        ["Sumiu na Louça"]=new(new("🫧","Já volto"),new("🏃","Alguém me chamou?")),
+        ["Patrimônio Histórico"]=new(new("📜","Em 1982…"),new("😴","Essa eu já sei!")),
+        ["CEO do Sofá"]=new(new("🛋️","Só cinco minutos"),new("💤","Não tô dormindo")),
+        ["Influencer da Família"]=new(new("📸","Espera a foto!"),new("🤳","Oi, pessoal!")),
+        ["Ministro da Economia"]=new(new("💸","Tem cupom?"),new("🤑","No PIX tem desconto?")),
         [Final]=new(new("👑","Respeita a lenda!"),new("🏆","Já ensaiei o discurso"))
     };
     async Task Avancar(){
         if(destino>=0 || busy || stage+1>=Slides.Count)return;
         destino=stage+1;
+        await Efeito("silencio");
         var final=Slides[destino].Title==Final;
         if(Slides[stage].Title==Elenco)await Parar();
         if(animar)await Task.Delay(750);
