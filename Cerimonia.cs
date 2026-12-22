@@ -21,7 +21,7 @@ public partial class App
     string recado="",adminStatus="";
     DateTime novaData;
     int intensidade=75;
-    string Selo=>simulacao?"ENSAIO":palco!.Aberto?"PRÉVIA":"PREMIAÇÃO";
+    string Selo=>simulacao?"ENSAIO":"PREMIAÇÃO";
 
     static Evento Simular(Evento d){
         var linhas=new List<Linha>();
@@ -37,7 +37,7 @@ public partial class App
         if(!Demo){
             var antes=e;
             await Enviar(false);
-            if(e==null || ReferenceEquals(antes,e) || !e.Show)return;
+            if(e==null || ReferenceEquals(antes,e) || !e.Show || e.Aberto)return;
         }
         Start(e!,Demo);
     }
@@ -51,7 +51,7 @@ public partial class App
     }
     async Task MostrarLugar(){
         if(busy||destino>=0)return;
-        var qtd=Podio(palco!,Slides[stage].Title).Length;
+        var qtd=Lugares(palco!,Slides[stage].Title).Length;
         if(exibidos+1<qtd){exibidos++;await Efeito("podio");}
         else if(qtd==0){reveal=true;}
         else {await Efeito("silencio");Reveal();}
@@ -61,6 +61,9 @@ public partial class App
         var id=++numeroPalmas;
         StateHasChanged();
         await Efeito("aplausos");
+        _=OcultarPalmas(id);
+    }
+    async Task OcultarPalmas(int id){
         await Task.Delay(4800);
         if(numeroPalmas==id){palmas=false;StateHasChanged();}
     }
@@ -79,14 +82,16 @@ public partial class App
         segundosDiscurso=null;numeroPalmas++;palmas=false;exibidos=0;
         recado="";manualCreditos=false;
     }
-    async Task FotoOficial(Evento d,bool simulado=false){
+    async Task FotoOficial(Evento d,bool simulado=false,bool todos=false){
+        if(!simulado && (d.Aberto || !d.Admin))return;
         try{
             var ganhos=Trofeus(d);
-            var lista=ganhos.OrderByDescending(x=>x.Value).ThenBy(x=>x.Key)
-                .Select(x=>new {nome=x.Key,total=x.Value,foto=d.Fotos?.GetValueOrDefault(x.Key),
-                 categorias=d.Categorias.Where(c=>Podio(d,c).FirstOrDefault()?.Nomes.Contains(x.Key)==true).ToArray()}).ToArray();
+            var nomes=todos?OrdenarNomes(d.Nomes):ganhos.OrderByDescending(x=>x.Value).ThenBy(x=>x.Key).Select(x=>x.Key).ToArray();
+            var lista=nomes.Select(n=>new {nome=n,total=ganhos.GetValueOrDefault(n),foto=d.Fotos?.GetValueOrDefault(n),
+                 votos=d.Placar.Where(x=>x.Nome==n && d.Categorias.Contains(x.Categoria)).Sum(x=>x.Total),
+                 categorias=d.Categorias.Where(c=>Podio(d,c).FirstOrDefault()?.Nomes.Contains(n)==true).ToArray()}).ToArray();
             if(lista.Length==0){adminStatus=recado="Ainda não há vencedores.";return;}
-            await JS.InvokeVoidAsync("gala.foto",d.Ano,simulado?"ENSAIO":d.Aberto?"PRÉVIA":"",lista);
+            await JS.InvokeVoidAsync("gala.foto",d.Ano,simulado?"ENSAIO":"",lista,todos);
             adminStatus=recado="Foto oficial gerada em PNG.";
         }catch(JSException){adminStatus=recado="Não foi possível gerar a foto.";}
     }

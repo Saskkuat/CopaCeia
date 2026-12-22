@@ -2,6 +2,7 @@
 begin;
 do $$
 declare r jsonb; id_backup bigint; cedula jsonb; rejeitado boolean:=false;
+ tela jsonb; remoto jsonb; passo jsonb:='{"passo":"1","comandos":{"abrir":"Bora lá"}}';
 begin
  if exists(select from ceia.acesso) then raise exception 'O teste exige um banco vazio'; end if;
  update ceia.evento set fim=now()+interval '1 day',nomes=array['Ana','Bia'];
@@ -21,8 +22,23 @@ begin
  end;
  if not rejeitado then raise exception 'Autovoto aceito'; end if;
  select jsonb_object_agg(c,'Bia'::text) into cedula from ceia.evento cross join lateral unnest(categorias) t(c);
- perform public.copa('teste-eleitor',cedula);
+ r:=public.copa('teste-eleitor',cedula);
+ if r->'votos'<>'{}'::jsonb or not (r->>'votou')::boolean then raise exception 'Sigilo da cédula'; end if;
+ r:=public.copa('teste-mestre',null);
+ if r->'placar'<>'[]'::jsonb or (r->>'mostrar')::boolean or (r->>'show')::boolean or (r#>'{eleitores,0}') ? 'votos'
+ then raise exception 'Prévia ou voto individual disponível'; end if;
+ tela:=public.palco_ceia('criar','teste-mestre','{}');
+ remoto:=public.palco_ceia('parear','teste-mestre',jsonb_build_object('codigo',tela->>'codigo'));
+ perform public.palco_ceia('tela',tela->>'chave',passo);
+ perform public.palco_ceia('enviar',remoto->>'chave','{"passo":"1","comando":"abrir"}');
+ r:=public.palco_ceia('tela',tela->>'chave',passo);
+ if r->>'comando' is distinct from 'abrir' then raise exception 'Comando não entregue'; end if;
+ r:=public.palco_ceia('tela',tela->>'chave',passo);
+ if r->>'comando' is not null then raise exception 'Comando duplicado'; end if;
+ perform public.palco_ceia('fechar',tela->>'chave','{}');
  perform public.definir_fim('teste-mestre',now()-interval '1 minute');
+ r:=public.copa('teste-eleitor',null);
+ if r->'placar'<>'[]'::jsonb or r->'votos'<>'{}'::jsonb then raise exception 'Quebra de sigilo após encerrar'; end if;
  r:=public.edicao_ceia('teste-mestre','backup',2026,null,null);
  id_backup:=(r#>>'{copias,0,id}')::bigint;
  if id_backup is null or jsonb_array_length(r->'categorias')<>10 then raise exception 'Backup ausente'; end if;
@@ -31,7 +47,8 @@ begin
     or r->'placar'<>'[]'::jsonb or public.prazo_ceia('teste-eleitor') is not null then
   raise exception 'Nova edição incorreta'; end if;
  r:=public.edicao_ceia('teste-mestre','restaurar',2027,id_backup,null);
- if (r->>'ano')::int<>2026 or (public.copa('teste-eleitor',null)->'votos') is distinct from cedula
+ if (r->>'ano')::int<>2026 or (select votos from ceia.acesso where not admin) is distinct from cedula
+    or jsonb_array_length(r->'placar')<>11
     or jsonb_array_length(r->'historico')<1 then raise exception 'Restauração incompleta'; end if;
 end $$;
 rollback;

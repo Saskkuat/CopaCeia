@@ -61,7 +61,7 @@ public partial class App : IDisposable
         proximaConsulta=fim>agora && fim<agora.AddSeconds(30)?fim:agora.AddSeconds(30);
         AtualizarRelogio();
     }
-    public void Dispose()=>relogio.Dispose();
+    public void Dispose(){escuta?.Cancel();escuta?.Dispose();relogio.Dispose();}
     void AtualizarRelogio()
     {
         var segundos=Math.Max(0,Math.Ceiling((e!.Fim-DateTimeOffset.UtcNow-ajuste).TotalSeconds));
@@ -170,7 +170,7 @@ public partial class App : IDisposable
     }
     async Task SairPalco(){
         LimparCena();await Parar();await Efeito("silencio");
-        try{await JS.InvokeVoidAsync("gala.sair");}catch(JSException){}
+        try{if(chaveTela=="")await JS.InvokeVoidAsync("gala.sair");}catch(JSException){}
         stage=-1;busy=false;
     }
     async Task Pular(){await Parar();await Ouro();}

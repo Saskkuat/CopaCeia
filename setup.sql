@@ -4,7 +4,7 @@ create table if not exists ceia.evento(
  id int primary key check(id=1),
  fim timestamptz not null,
  parcial boolean not null default false,
- antecipado boolean not null default true,
+ antecipado boolean not null default false,
  categorias text[] not null,
  nomes text[] not null default '{}',
  memoria text[] not null default '{}',
@@ -19,7 +19,8 @@ alter table ceia.acesso add column if not exists convite uuid unique;
 alter table ceia.acesso add column if not exists legado boolean not null default true;
 alter table ceia.acesso add column if not exists ativo boolean not null default true;
 alter table ceia.evento alter column parcial set default false;
-update ceia.evento set parcial=false where parcial;
+alter table ceia.evento alter column antecipado set default false;
+update ceia.evento set parcial=false,antecipado=false where parcial or antecipado;
 create unique index if not exists nome_eleitor on ceia.acesso(lower(nome)) where not admin;
 create table if not exists ceia.figurinhas(
  categoria text not null, lado text not null check(lado in ('E','D')),
@@ -72,7 +73,7 @@ begin
   update ceia.acesso set votos=escolha where chave=a.chave returning * into a;
  end if;
  aberto:=clock_timestamp()<e.fim;
- mostrar:=a.admin and (not aberto or e.antecipado);
+ mostrar:=a.admin and not aberto;
  if mostrar then
   with contagem as (
     select x.key categoria,x.value nome,count(*) total from ceia.acesso b cross join lateral jsonb_each_text(b.votos) x
@@ -93,9 +94,10 @@ begin
   'nomes',array(select x from unnest(e.nomes) t(x) where lower(btrim(x)) is distinct from lower(btrim(a.nome))),
   'fotos',coalesce((select jsonb_object_agg(nome,foto) from ceia.fotos where aberto and nome=any(e.nomes)
    and lower(btrim(nome)) is distinct from lower(btrim(a.nome))),'{}'::jsonb)
- ) end ||jsonb_build_object('versao',8,'admin',a.admin,'aberto',aberto,'votos',
- coalesce((select jsonb_object_agg(key,value) from jsonb_each_text(a.votos) where lower(btrim(value)) is distinct from lower(btrim(a.nome))),'{}'::jsonb),
- 'show',a.admin and (not aberto or e.antecipado),'mostrar',mostrar,'placar',coalesce(placar,'[]'::jsonb));
+ ) end ||jsonb_build_object('versao',9,'admin',a.admin,'aberto',aberto,
+ 'votos','{}'::jsonb,'votou',not a.admin and (select count(*) from jsonb_each_text(a.votos)
+   where lower(btrim(value)) is distinct from lower(btrim(a.nome)))=cardinality(e.categorias),
+ 'show',mostrar,'mostrar',mostrar,'placar',coalesce(placar,'[]'::jsonb));
  if a.admin then
   if not aberto and (select dados from ceia.historico where ano=e.ano order by id desc limit 1)
     is distinct from (resultado-'eleitores') then
@@ -110,7 +112,7 @@ begin
    )
   )) order by h.ano) from (select distinct on (ano) ano,dados from ceia.historico where ano<e.ano order by ano,id desc) h),'[]'::jsonb),
   'historico',coalesce((
-   select jsonb_agg(jsonb_build_object('id',id,'ano',ano,'criado',criado) order by id desc) from ceia.historico
+   select jsonb_agg(jsonb_build_object('id',id,'ano',ano,'criado',criado) order by id desc) from ceia.historico where ano<e.ano or (ano=e.ano and not aberto)
   ),'[]'::jsonb));
  end if;
  return resultado;
@@ -166,7 +168,7 @@ begin
   insert into ceia.acesso(chave,nome,convite,legado)
    values(sha256(convert_to(gen_random_uuid()::text,'UTF8')),n,gen_random_uuid(),false);
  when 'vincular' then
-  update ceia.acesso set nome=n where id=alvo and not admin;
+  update ceia.acesso set nome=n where id=alvo and not admin and votos='{}'::jsonb;
   if not found then raise exception 'Eleitor inexistente'; end if;
  when 'renovar' then
   update ceia.acesso set convite=gen_random_uuid(),legado=false where id=alvo and not admin and ativo;
@@ -223,7 +225,7 @@ end $$;
 revoke all on function public.gerir_ceia(text,text,uuid,text,text) from public,authenticated;
 grant execute on function public.gerir_ceia(text,text,uuid,text,text) to anon;
 
-create or replace function public.versao_ceia() returns int language sql as $$select 8$$;
+create or replace function public.versao_ceia() returns int language sql as $$select 9$$;
 grant execute on function public.versao_ceia() to anon;
 
 create or replace function public.rever_ceia(token text, edicao bigint)
@@ -232,7 +234,8 @@ begin
  if not exists(select from ceia.acesso where chave=sha256(convert_to(token,'UTF8')) and admin) then
   raise exception 'Acesso restrito';
  end if;
- return (select dados from ceia.historico where id=edicao);
+ return (select h.dados-'eleitores'-'votos' from ceia.historico h cross join ceia.evento e
+   where h.id=edicao and (h.ano<e.ano or (h.ano=e.ano and clock_timestamp()>=e.fim)));
 end $$;
 revoke all on function public.rever_ceia(text,bigint) from public,authenticated;
 grant execute on function public.rever_ceia(text,bigint) to anon;
@@ -304,4 +307,61 @@ begin
 end $$;
 revoke all on function public.edicao_ceia(text,text,int,bigint,timestamptz) from public,authenticated;
 grant execute on function public.edicao_ceia(text,text,int,bigint,timestamptz) to anon;
+notify pgrst,'reload schema';
+
+-- Uma sessão liga a tela a um único telefone. Apenas o pareamento pede o mestre.
+create table if not exists ceia.palcos(
+ tela uuid primary key default gen_random_uuid(),
+ codigo text unique not null default upper(left(gen_random_uuid()::text,8)),
+ celular uuid unique, expira timestamptz not null default clock_timestamp()+interval '4 hours',
+ visto timestamptz not null default clock_timestamp(),
+ estado jsonb not null default '{}', pedido text, enviado timestamptz
+);
+create or replace function public.palco_ceia(acao text, chave text, dados jsonb)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare p ceia.palcos; cmd text;
+begin
+ if acao in ('criar','parear') then
+  if not exists(select from ceia.acesso where admin and
+    ceia.acesso.chave=sha256(convert_to($2,'UTF8'))) then raise exception 'Acesso restrito'; end if;
+  delete from ceia.palcos where expira<=clock_timestamp();
+  if acao='criar' then
+   insert into ceia.palcos default values returning * into p;
+   return jsonb_build_object('chave',p.tela,'codigo',p.codigo);
+  end if;
+  update ceia.palcos set celular=gen_random_uuid(),pedido=null
+   where codigo=upper(dados->>'codigo') and visto>clock_timestamp()-interval '30 seconds'
+   returning * into p;
+  if not found then raise exception 'Tela indisponível'; end if;
+  return jsonb_build_object('chave',p.celular,'estado',p.estado);
+ end if;
+ if acao='fechar' then
+  delete from ceia.palcos where tela=$2::uuid;
+  return '{}'::jsonb;
+ end if;
+ if acao='tela' then
+  select * into p from ceia.palcos where tela=$2::uuid and expira>clock_timestamp() for update;
+  if not found then raise exception 'Sessão encerrada'; end if;
+  if p.enviado>clock_timestamp()-interval '6 seconds' and p.estado->>'passo'=dados->>'passo' then cmd:=p.pedido; end if;
+  if p.pedido is not null or p.estado is distinct from dados or p.visto<clock_timestamp()-interval '5 seconds' then
+   update ceia.palcos set estado=dados,pedido=null,visto=clock_timestamp() where tela=p.tela;
+  end if;
+  return jsonb_build_object('pareado',p.celular is not null,'comando',cmd);
+ end if;
+ select * into p from ceia.palcos where celular=$2::uuid and expira>clock_timestamp() for update;
+ if not found then raise exception 'Sessão encerrada'; end if;
+ if acao='enviar' then
+  cmd:=dados->>'comando';
+  if p.visto<clock_timestamp()-interval '12 seconds' or p.pedido is not null
+    or (p.estado->>'passo') is distinct from (dados->>'passo')
+    or not coalesce((p.estado->'comandos') ? cmd,false) then
+   return jsonb_build_object('rejeitado',true,'estado',p.estado);
+  end if;
+  update ceia.palcos set pedido=cmd,enviado=clock_timestamp() where tela=p.tela;
+ end if;
+ return jsonb_build_object('estado',p.estado,'online',p.visto>clock_timestamp()-interval '12 seconds',
+  'pendente',p.pedido is not null or acao='enviar');
+end $$;
+revoke all on function public.palco_ceia(text,text,jsonb) from public,authenticated;
+grant execute on function public.palco_ceia(text,text,jsonb) to anon;
 notify pgrst,'reload schema';

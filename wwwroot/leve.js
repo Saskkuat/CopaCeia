@@ -105,6 +105,7 @@ function renderizar(d,modo){
   if(lenda)lenda.textContent=(d.descricoes||{})["Campeão da Ceia"]||"Quem vencer mais categorias leva o troféu.";
   const nomes=d.nomes.slice().sort((a,b)=>a.localeCompare(b,"pt-BR",{sensitivity:"base"}));
   if(!d.aberto || modo==="prazo")return;
+  el("fim").textContent=d.votou?"Voto registrado. Para alterar, preencha novamente todas as categorias.":"Vote em todas as categorias e salve no final.";
   campos.clear();
   const grupo=el("campos");
   grupo.textContent="";
@@ -117,11 +118,11 @@ function renderizar(d,modo){
     select.required=true;
     select.add(new Option("Escolha alguém",""));
     for(const pessoa of nomes)select.add(new Option(pessoa,pessoa));
-    select.value=d.votos[nome]||"";
+    select.value="";
     select.onchange=()=>{el("aviso").textContent="";progresso();};
     campos.set(nome,select);
   });
-  if(Object.keys(d.votos).length)el("aviso").textContent=Object.keys(d.votos).length===lista.length?"Voto registrado. Você pode alterá-lo até o encerramento.":"Escolhas pendentes. Confira e salve novamente.";
+  if(d.votou)el("aviso").textContent="Voto registrado. Por sigilo, as escolhas não são exibidas. Para alterar, preencha a cédula inteira novamente.";
 }
 async function consultar(modo){
   if(modo==="salvar" && verificacao)verificacao.abort();

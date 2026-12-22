@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Controle · Copa da Ceia</title>
+<link rel="stylesheet" href="site.css?v=BUILD_ID">
+<style>
+[hidden]{display:none!important}
+header{font-size:30px;padding:14px}
+main{max-width:480px}
+#codigo{text-transform:uppercase;letter-spacing:.16em}
+#estado{color:#ffdf99;min-height:1.5em}
+#acoes{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+#acoes button{margin:0;padding:14px 6px}
+#acoes button:first-child,#acoes [data-cmd="sair"]{grid-column:1/-1}
+#acoes button:first-child{font-size:22px;background:#ffdb87;color:#132d25;min-height:78px}
+#acoes [data-cmd=sair]{background:transparent;border:1px solid #ffdc8266}
+#modos{display:flex;gap:8px}
+#modos button{background:#0f493f;color:#ffe9bb;border:1px solid #f0ce7a}
+#modos [aria-pressed=true]{background:#ffdb87;color:#132d25;opacity:1}
+h2{font-size:28px;margin:10px 0}
+a{color:#ffe1a3}
+</style></head>
+<body><header>✦ Controle da Ceia ✦</header>
+<main>
+<form id="par" autocomplete="off">
+<p>No notebook, abra o painel e ative o controle pelo celular. Digite o código que aparece na tela.</p>
+<section>
+<label>Código da TV<input required id="codigo" maxlength="8" pattern="[a-fA-F0-9]{8}" autocapitalize="characters" spellcheck="false"></label>
+<label>Token mestre<input required id="mestre" type="password"></label>
+<button id="conectar">Conectar à TV</button>
+</section>
+</form>
+<p id="estado" role="status"></p>
+<div id="controle" hidden>
+<small id="selo"></small>
+<h2 id="titulo"></h2>
+<p id="info"></p>
+<div id="acoes"></div>
+<h3>Formato da cerimônia</h3>
+<div id="modos"><button data-cmd="podio">Pódio · 3 lugares</button><button data-cmd="rapido">Só vencedor</button></div>
+<p>Após a revelação, a troca vale para a próxima categoria.</p>
+<button class="back" id="sair">Desconectar celular</button>
+</div>
+<a href="./">Voltar ao site</a>
+</main><script src="controle.js?v=BUILD_ID"></script></body></html>

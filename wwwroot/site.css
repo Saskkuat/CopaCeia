@@ -324,3 +324,9 @@ article:has(.janela-creditos){padding:1vh 2vw}
 .fecho{min-height:56vh;display:grid;align-content:center;font-size:clamp(18px,2.5vw,36px);max-width:850px;margin:auto}
 .fecho h2{font-size:1.8em;color:#ffdc83}
 @media(max-width:600px){.credito{gap:7px}.podio{gap:3px}.base{font-size:16px}.tela{font-size:22px;top:0;right:0;width:36px}}
+.controle-link{color:#154438;font-weight:650;display:inline-block;padding:10px}
+details a{color:#ffdc82}
+.sigilo{color:#ffdc82;font-weight:bold}
+.podio .pos-1:only-child{width:min(95%,720px)}
+.podio .pos-1:only-child .base{min-height:7vh}
+.podio .pos-1:only-child img{width:min(44vw,30vh)}

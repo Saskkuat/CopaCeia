@@ -20,13 +20,14 @@
  <form @onsubmit="()=>Enviar(false)" @onsubmit:preventDefault>
  <label>Seu token de acesso<input type="password" required @bind="token" @bind:event="oninput" /></label>
  <button disabled="@busy">Entrar na ceia →</button></form>
+ <a class="controle-link" href="controle.html">📱 Controle da TV</a>
  }
  </section>
 }
 else if (stage>=0)
 {
  var slide=Slides[stage];
- var lugares=slide.Names==null?Podio(palco!,slide.Title):Array.Empty<Lugar>();
+ var lugares=slide.Names==null?Lugares(palco!,slide.Title):Array.Empty<Lugar>();
  var top=palco!.Placar.Where(x=>x.Categoria==slide.Title).OrderByDescending(x=>x.Total).ToArray();
  var nomes=slide.Names ?? top.TakeWhile(x=>x.Total==top[0].Total).Select(x=>x.Nome).ToArray();
  <button class="tela" title="Alternar tela cheia" aria-label="Alternar tela cheia" @onclick="Tela">⛶</button>
@@ -112,7 +113,8 @@ else if (stage>=0)
  <strong>Até a Copa da Ceia de @(palco.Ano+1)!</strong></div>
  </div></div>
  @if(animar){<button class="back" @onclick="()=>{manualCreditos=!manualCreditos;rodadaCreditos++;}">@(manualCreditos?"Reiniciar créditos":"Ler no meu ritmo")</button>}
- @if(maior>0){<button @onclick="()=>FotoOficial(palco,simulacao)">Baixar foto dos campeões</button>}
+ <button @onclick="()=>FotoOficial(palco,simulacao,true)">Foto com todos os participantes</button>
+ @if(maior>0){<button @onclick="()=>FotoOficial(palco,simulacao)">Foto dos campeões e da Lenda</button>}
  }else if(slide.Title==Elenco && animar){
  <div class="passarela" @key="rodada" style="--total:@nomes.Length">
  <div class="luzes"></div>
@@ -163,9 +165,23 @@ else if (stage>=0)
  }
 }
 else {
+ @if(e.Admin && e.Aberto){<button class="back" disabled="@busy" @onclick="()=>Enviar(false)">Atualizar situação da votação</button>}
  <h2>@(e.Admin?"Painel da ceia":"Sua cédula")</h2>
  <p>@(e.Aberto?"Até":"Encerrada em") @e.Fim.ToOffset(TimeSpan.FromHours(-3)).ToString("dd/MM/yyyy HH:mm") · Brasília</p>
  @if(e.Admin && !Demo){
+ <details open="@(chaveTela!="")"><summary>Controle pelo celular</summary>
+ @if(chaveTela==""){
+ <p>Conecte o notebook à TV, ative o controle e toque em ⛶ para usar a tela cheia.</p>
+ <button disabled="@busy" @onclick="LigarControle">Ativar controle remoto</button>
+ }else{
+ <p>No celular, acesse <a href="controle.html" target="_blank" rel="noopener">controle.html</a> no site da Copa da Ceia e informe seu token mestre e este código.</p>
+ <h2>@codigoTela</h2>
+ <p>O controle expira em quatro horas. Mantenha esta aba aberta.</p>
+ <button class="back" @onclick="DesligarControle">Desconectar controle</button>
+ }
+ <p role="status">@statusTela</p>
+ </details>
+ @if(chaveTela!=""){<button @onclick="Tela" class="light">⛶ Alternar tela cheia</button>}
  <details>
  <summary>Eleitores · @Eleitores.Count(x=>x.Ativo && x.Votou) de @Eleitores.Count(x=>x.Ativo) ativos votaram</summary>
  <p>O link permite votar e alterar o voto. Compartilhe em particular.</p>
@@ -176,8 +192,10 @@ else {
  <details class="person" @key="item.Id">
  <summary>@item.Nome · @(!item.Ativo?"Desativado":item.Votou?"✓ Votou":"Pendente")</summary>
  @if(item.Ativo){
+ @if(!item.Votou){
  <label>Eleitor vinculado<input @bind="item.Nome" maxlength="80" /></label>
  <button disabled="@busy" @onclick='()=>Gerir("vincular",item.Nome,item.Id)'>Salvar vínculo</button>
+ }
  <label>Token<input readonly value="@item.Codigo" /></label>
  <label>Link individual<input readonly value="@Link(item)" /></label>
  <button class="light" @onclick="()=>Copiar(item)">@(copiado==item.Id?"✓ Link copiado":"Copiar link")</button>
@@ -334,16 +352,17 @@ else {
  </details>
  <label>Volume de aplausos e música · @intensidade%<input type="range" min="0" max="100" @bind="intensidade" @bind:event="oninput" /></label>
  <button class="light" disabled="@(busy || escolhasTraje.Count>0)" @onclick="()=>Start(Simular(e),true)">Ensaiar com resultados fictícios</button>
- @if(e.Show){
- <button disabled="@(busy || escolhasTraje.Count>0)" @onclick="Oficial">@(e.Aberto?"Prévia com votos reais":"🏆 Iniciar premiação")</button>
+ @if(e.Show && !e.Aberto){
+ <button disabled="@(busy || escolhasTraje.Count>0)" @onclick="Oficial">🏆 Iniciar premiação</button>
  }
- @if(!e.Aberto && e.Placar.Length>0){
+ @if(!e.Aberto && e.Show){
+ <button disabled="@busy" @onclick="()=>FotoOficial(e,false,true)">Baixar foto com todos os participantes</button>
  <button disabled="@busy" @onclick="()=>FotoOficial(e)">Baixar foto oficial dos campeões</button>
  <p role="status">@adminStatus</p>
  }
  }
- @if(e.Admin && e.Mostrar){
- <details><summary>@(e.Aberto?"Parciais":"Resultado final")</summary>
+ @if(e.Admin && !e.Aberto && e.Mostrar){
+ <details><summary>Resultado final</summary>
  @foreach(var cat in Ordenar(e).Append(Final)){
  <h3>@Titulo(cat)</h3>
  @foreach(var row in e.Placar.Where(x=>x.Categoria==cat)){<div>@row.Nome · @row.Total @(cat==Final?"vitória(s)":"")</div>}
@@ -352,7 +371,7 @@ else {
  @if(!e.Admin && e.Aberto){
  <p><strong>Vote em todas as @e.Categorias.Length categorias.</strong><br/>Escolha um nome em cada uma e toque em “Salvar voto” no final.</p>
  <p>Não é permitido votar em si mesmo. Se o seu nome aparecer, avise o organizador.</p>
- @if(e.Votos.Count>0 && Faltam>0){<p>Confira as escolhas pendentes e salve novamente.</p>}
+ @if(e.Votou){<p class="sigilo">✓ Voto registrado. Suas escolhas anteriores são sigilosas. Para substituí-las, preencha todas as categorias novamente.</p>}
  <div class="andamento">
  <span>@(e.Categorias.Length-Faltam) de @e.Categorias.Length preenchidas</span>
  <span>Tempo restante <strong role="timer">@restante</strong></span>
@@ -411,9 +430,9 @@ else {
  int stage=-1;
  Evento? e;
  record Linha(string Categoria,string Nome,int Total);
- record Evento(bool Admin,bool Aberto,bool Show,bool Mostrar,DateTimeOffset Fim,string[] Categorias,string[] Nomes,string[] Memoria,string[] Criancas,Dictionary<string,string> Votos,Linha[] Placar,int Ano=2026,Eleitor[]? Eleitores=null,Dictionary<string,string>? Fotos=null,Edicao[]? Historico=null,Dictionary<string,string>? Figurinhas=null,Dictionary<string,string>? Descricoes=null,Dictionary<string,string>? Trajes=null,Copia[]? Copias=null,Campeoes[]? Lendas=null);
+ record Evento(bool Admin,bool Aberto,bool Show,bool Mostrar,DateTimeOffset Fim,string[] Categorias,string[] Nomes,string[] Memoria,string[] Criancas,Dictionary<string,string> Votos,Linha[] Placar,int Ano=2026,Eleitor[]? Eleitores=null,Dictionary<string,string>? Fotos=null,Edicao[]? Historico=null,Dictionary<string,string>? Figurinhas=null,Dictionary<string,string>? Descricoes=null,Dictionary<string,string>? Trajes=null,Copia[]? Copias=null,Campeoes[]? Lendas=null,bool Votou=false);
  List<(string Title,string[]? Names)> Slides=new();
- void Exit(){categoriaFotos=adminStatus="";escolhasTraje.Clear();palco=e=null;texto=categoriaTexto=premio=homenagem=crianca=pessoa=novo=token=msg="";copiado=null;Slides.Clear();saved=false;}
+ void Exit(){DesligarControle();categoriaFotos=adminStatus="";escolhasTraje.Clear();palco=e=null;texto=categoriaTexto=premio=homenagem=crianca=pessoa=novo=token=msg="";copiado=null;Slides.Clear();saved=false;}
  void Change(string cat,string? name){
    saved=false;msg="";
    if(string.IsNullOrEmpty(name)) e!.Votos.Remove(cat);
@@ -441,7 +460,7 @@ else {
      using var res=await Http.SendAsync(req);
      res.EnsureSuccessStatusCode();
      e=await res.Content.ReadFromJsonAsync<Evento>();
-     saved=e!.Votos.Count>0 && Faltam==0;
+     saved=e!.Votou;
      novaData=new(e.Ano+1,12,24,20,0,0);
      candidatos=OrdenarNomes(e.Nomes);
      Sincronizar(res.Headers.Date);
@@ -522,7 +541,7 @@ else {
  <span>@item.Icone</span><b>@item.Texto</b>
  }
  </div>;
- void Next(){LimparCena();stage++;reveal=false;}
+ void Next(){soOuro=rapido;LimparCena();stage++;reveal=false;}
  void Reveal(){
    if(busy || destino>=0)return;
    busy=true;
