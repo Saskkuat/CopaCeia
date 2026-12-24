@@ -18,6 +18,8 @@ main{max-width:480px}
 #modos [aria-pressed=true]{background:#ffdb87;color:#132d25;opacity:1}
 h2{font-size:28px;margin:10px 0}
 a{color:#ffe1a3}
+#acoes [data-cmd=fechar],#acoes [data-cmd=memorias]{grid-column:1/-1}
+#acoes [data-cmd=fechar]{background:#811c31;color:white;border:1px solid #ffc999}
 </style></head>
 <body><header>✦ Controle da Ceia ✦</header>
 <main>
@@ -35,9 +37,9 @@ a{color:#ffe1a3}
 <h2 id="titulo"></h2>
 <div id="cronometro"></div><div id="proxima"></div><p id="info"></p>
 <div id="acoes"></div>
-<h3>Formato da cerimônia</h3>
+<div id="formato"><h3>Formato da cerimônia</h3>
 <div id="modos"><button data-cmd="podio">Pódio · 3 lugares</button><button data-cmd="rapido">Só vencedor</button></div>
-<p>Após a revelação, a troca vale para a próxima categoria.</p>
+<p>Após a revelação, a troca vale para a próxima categoria.</p></div>
 <button class="back" id="sair">Desconectar celular</button>
 </div>
 <a href="./">Voltar ao site</a>

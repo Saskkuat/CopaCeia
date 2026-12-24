@@ -2,6 +2,12 @@ window.noite=(()=>{
  const versao=new URL(document.currentScript.src).searchParams.get("v");
  const nome="ceia-site-"+versao;
  const encoder=new TextEncoder();
+ // O navegador exige o gesto local antes das chamadas assíncronas do Blazor.
+ document.addEventListener("click",ev=>{
+   if(!ev.isTrusted||!ev.target.closest?.("button[data-palco]")||document.fullscreenElement||document.webkitFullscreenElement)return;
+   const raiz=document.documentElement;
+   try{(raiz.requestFullscreen||raiz.webkitRequestFullscreen)?.call(raiz)?.catch(()=>{});}catch{}
+ },true);
  let lock,ativo=false;
  async function acordar(valor){
    ativo=valor;

@@ -71,6 +71,7 @@ public partial class App : IDisposable
     async Task Contar()
     {
         while(await relogio.WaitForNextTickAsync()){
+            if(AvancoAutomatico())StateHasChanged();
             if(segundosDiscurso is >0){
                 segundosDiscurso=Math.Max(0,(int)Math.Ceiling((limiteDiscurso-DateTimeOffset.UtcNow).TotalSeconds));
                 if(segundosDiscurso==0)await FimDiscurso();
@@ -173,7 +174,7 @@ public partial class App : IDisposable
     async Task SairPalco(){
         LimparCena();await Parar();await Efeito("silencio");
         try{if(chaveTela=="")await JS.InvokeVoidAsync("gala.sair");}catch(JSException){}
-        stage=-1;busy=false;intervalo=fimShow=false;pagina=-1;Cartoes.Clear();
+        stage=-1;busy=false;automatico=false;intervalo=fimShow=false;pagina=-1;Cartoes.Clear();
         try{await JS.InvokeVoidAsync("noite.acordar",chaveTela!="");}catch(JSException){}
     }
     async Task Pular(){await Parar();await Ouro();}

@@ -36,3 +36,29 @@ vm.runInNewContext(fs.readFileSync("wwwroot/noite.js","utf8"),env);
  assert.equal(await abrir("appsettings.Production.json"),"{}");
  console.log("OK cópia offline, prazo, token, cena e exclusão");
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+// O celular deve aceitar novos comandos da TV, inclusive no último slide.
+{
+ const html=fs.readFileSync("wwwroot/controle.html","utf8");
+ const elementos=new Map([...html.matchAll(/id="([^"]+)"/g)].map(m=>[m[1],{}]));
+ const acoes=elementos.get("acoes"),botoes=[];
+ acoes.replaceChildren=()=>botoes.length=0;
+ acoes.appendChild=b=>botoes.push(b);
+ const doc={getElementById:id=>elementos.get(id),addEventListener(){},
+   createElement:()=>({dataset:{}}),querySelectorAll:()=>botoes};
+ const controle={document:doc,setInterval(){}};
+ vm.runInNewContext(fs.readFileSync("wwwroot/controle.js","utf8"),controle);
+ for(const comandos of [{memorias:"Memórias",fechar:"Fechar",creditos:"Créditos"},
+    {automatico:"Pausar",memorias:"Avançar",fechar:"Fechar"},{voltar:"Voltar",fechar:"Fechar"}]){
+    controle.mostrar({estado:{comandos},online:true});
+    assert.deepEqual(botoes.filter(b=>!b.disabled).map(b=>b.dataset.cmd).sort(),Object.keys(comandos).sort());
+ }
+ let click,entradas=0;
+ env.document.addEventListener=(tipo,fn)=>{if(tipo==="click")click=fn};
+ env.document.documentElement={requestFullscreen(){entradas++;return Promise.resolve()}};
+ vm.runInNewContext(fs.readFileSync("wwwroot/noite.js","utf8"),env);
+ const ev={isTrusted:true,target:{closest:s=>s==="button[data-palco]"}};
+ click(ev);env.document.fullscreenElement={};click(ev);
+ assert.equal(entradas,1);
+ console.log("OK controle nos créditos e nas memórias, tela cheia simulada");
+}

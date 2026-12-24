@@ -37,11 +37,14 @@ function mostrar(r){
  const id=JSON.stringify(comandos);
  if(ultimo!==id){
   ultimo=id;el("acoes").replaceChildren();
-  for(const cmd of ["oficial","ensaio","abrir","avancar","revelar","pular","discurso","fim","aplaudir","memorias","fechar","voltar","intervalo","emergencia","aplausos","risadas","suspense","grilos","creditos","repetir","play","pausa","stop","menos","mais","silencio","sair"]){
+  const ordem=["oficial","ensaio","abrir","automatico","memorias","fechar","avancar","revelar","pular","discurso","fim","aplaudir","voltar","intervalo","emergencia","aplausos","risadas","suspense","grilos","creditos","repetir","play","pausa","stop","menos","mais","silencio"];
+  const prioridade=k=>k==="sair"?999:ordem.includes(k)?ordem.indexOf(k):ordem.length;
+  el("formato").hidden=!("podio" in comandos || "rapido" in comandos);
+  for(const cmd of Object.keys(comandos).filter(k=>k!=="podio" && k!=="rapido").sort((a,b)=>prioridade(a)-prioridade(b))){
    const titulo=comandos[cmd];
    if(!titulo)continue;
    const b=document.createElement("button");
-   b.dataset.cmd=cmd;b.textContent=titulo;el("acoes").appendChild(b);
+   b.type="button";b.dataset.cmd=cmd;b.textContent=titulo;el("acoes").appendChild(b);
   }
  }
  for(const b of document.querySelectorAll("[data-cmd]")){
@@ -81,6 +84,7 @@ async function atualizar(cmd){
 el("controle").onclick=ev=>{
  const cmd=ev.target.dataset.cmd;
  if(!cmd||ocupado||!estado.comandos?.[cmd])return;
+ if(cmd==="fechar"&&!confirm("Fechar as cortinas e exibir a despedida?"))return;
  if(cmd==="sair"&&!confirm("Voltar ao painel administrativo na TV?"))return;
  versao++;atualizar(cmd);
 };

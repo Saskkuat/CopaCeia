@@ -22,9 +22,9 @@
  <button disabled="@busy">Entrar na ceia →</button></form>
  <details><summary>Retomar no notebook</summary>
  <p>Digite o token mestre acima para abrir a cópia offline da última edição salva.</p>
- <button disabled="@busy" @onclick="Retomar">Retomar apresentação</button>
+ <button data-palco disabled="@busy" @onclick="Retomar">Retomar apresentação</button>
  </details>
- <a class="controle-link" href="controle.html">📱 Controle da TV</a>
+ <a class="controle-link" href="controle.html?v=memorias2">📱 Controle da TV</a>
  }
  </section>
 }
@@ -51,10 +51,29 @@ else if (stage>=0)
  <div @key="pagina" class="postal">
  <small>@Selo · Memórias da Ceia @palco.Ano · @(pagina+1) / @Cartoes.Count</small>
  <h2>@cartao.Titulo</h2>
+ @if(cartao.Grupo is { } grupo){
+ <div class="colagem grade-@grupo.Length">
+ @for(int i=0;i<grupo.Length;i++){
+ var item=grupo[i];
+ <figure>
+ @if(item.Foto!=null){
+ <a href="@item.Foto" download="Memoria-@(palco.Ano)-@(pagina+1)-@(i+1).jpg"><img src="@item.Foto" alt="@item.Texto"/></a>
+ }else{<span aria-hidden="true">✦</span>}
+ <figcaption>@if(item.Titulo!=""){<b>@item.Titulo</b>}@item.Texto</figcaption>
+ </figure>
+ }
+ </div>
+ }else{
  @if(cartao.Foto!=null){<a href="@cartao.Foto" download="Memoria-@(palco.Ano)-@(pagina+1).jpg"><img src="@cartao.Foto" alt="@cartao.Titulo"/></a>}
- <strong>@cartao.Texto</strong></div>
+ <strong>@cartao.Texto</strong>
+ }
+ </div>
  <div><button class="back" @onclick="VoltarCena">← Voltar</button>
- <button @onclick="Memorias">@(pagina+1<Cartoes.Count?"Próxima memória →":"Fechar cortinas")</button></div>
+ @if(pagina+1<Cartoes.Count){
+ <button class="light" @onclick="AlternarAlbum">@(automatico?"Ⅱ Pausar":"▶ Continuar")</button>
+ <button @onclick="Memorias">Próximo →</button>
+ }
+ <button class="back" @onclick="FecharShow">Fechar cortinas</button></div>
  }
  </div>
  }else{
@@ -63,7 +82,7 @@ else if (stage>=0)
  <div class="veludo esquerda" aria-hidden="true"></div>
  <div class="veludo direita" aria-hidden="true"></div>
  @if(!abriu){
- <button class="bora" @onclick="Abrir">Bora lá</button>
+ <button data-palco class="bora" @onclick="Abrir">Bora lá</button>
  <button class="sair-palco" @onclick="SairPalco">Voltar ao painel</button>
  }
  </div>
@@ -203,8 +222,8 @@ else if (stage>=0)
 }
 else if(offline){
  <h2>Apresentação offline · @e.Ano</h2>
- <button @onclick="Retomar">Retomar</button><button @onclick="()=>Start(e)">Recomeçar</button>
- <button @onclick="()=>AbrirAlbum(e)">Memórias da Ceia</button>
+ <button data-palco @onclick="Retomar">Retomar</button><button data-palco @onclick="()=>Start(e)">Recomeçar</button>
+ <button data-palco @onclick="()=>AbrirAlbum(e)">Memórias da Ceia</button>
  <button @onclick="Exit">Sair</button>
 }
 else {
@@ -223,7 +242,7 @@ else {
  @foreach(var item in e.Album??[]){
  <div class="miniatura"><img src="@item.Foto" alt=""/>@item.Legenda<button class="back" disabled="@busy" @onclick="()=>RemoverFoto(item.Id)">Remover</button></div>
  }
- @if(!e.Aberto && e.Show){<button @onclick="()=>AbrirAlbum(e)">Ver Memórias da Ceia</button>}
+ @if(!e.Aberto && e.Show){<button data-palco @onclick="()=>AbrirAlbum(e)">Ver Memórias da Ceia</button>}
  </details>
  <details><summary>Teste técnico e modo offline</summary>
  <p>Teste a rede e os arquivos no notebook. O teste toca os aplausos. Use os MP3 padrão para apresentar sem internet.</p>
@@ -236,10 +255,10 @@ else {
  <p role="status">@teste</p></details>
  <details open="@(chaveTela!="")"><summary>Controle pelo celular</summary>
  @if(chaveTela==""){
- <p>Conecte o notebook à TV, ative o controle e toque em ⛶ para usar a tela cheia.</p>
- <button disabled="@busy" @onclick="LigarControle">Ativar controle remoto</button>
+ <p>Ao ativar o controle, o notebook tentará entrar em tela cheia. Se precisar, use F11 ou ⛶.</p>
+ <button data-palco disabled="@busy" @onclick="LigarControle">Ativar controle remoto</button>
  }else{
- <p>No celular, acesse <a href="controle.html" target="_blank" rel="noopener">controle.html</a> no site da Copa da Ceia e informe seu token mestre e este código.</p>
+ <p>No celular, acesse <a href="controle.html?v=memorias2" target="_blank" rel="noopener">controle.html</a> no site da Copa da Ceia e informe seu token mestre e este código.</p>
  <h2>@codigoTela</h2>
  <p>O controle expira em quatro horas. Mantenha esta aba aberta.</p>
  <button class="back" @onclick="DesligarControle">Desconectar controle</button>
@@ -375,8 +394,8 @@ else {
  <details><summary>Histórico da Copa</summary>
  <p>Após o encerramento, abra ou atualize o painel para arquivar o resultado e as fotos.</p>
  @foreach(var h in e.Historico??[]){
- <button disabled="@busy" @onclick="()=>Rever(h.Id)">Rever @h.Ano · @h.Criado.ToOffset(TimeSpan.FromHours(-3)).ToString("dd/MM/yyyy HH:mm")</button>
- <button class="light" disabled="@busy" @onclick="()=>Rever(h.Id,true)">Memórias de @h.Ano</button>
+ <button data-palco disabled="@busy" @onclick="()=>Rever(h.Id)">Rever @h.Ano · @h.Criado.ToOffset(TimeSpan.FromHours(-3)).ToString("dd/MM/yyyy HH:mm")</button>
+ <button data-palco class="light" disabled="@busy" @onclick="()=>Rever(h.Id,true)">Memórias de @h.Ano</button>
  <button class="back" disabled="@busy" @onclick="()=>Baixar(h)">Baixar cópia da edição com fotos</button>
  }
  </details>
@@ -420,9 +439,9 @@ else {
  <p role="status">@msg</p>
  </details>
  <label>Volume de aplausos e música · @intensidade%<input type="range" min="0" max="100" @bind="intensidade" @bind:event="oninput" /></label>
- <button class="light" disabled="@(busy || escolhasTraje.Count>0)" @onclick="()=>Start(Simular(e),true)">Ensaiar com resultados fictícios</button>
+ <button data-palco class="light" disabled="@(busy || escolhasTraje.Count>0)" @onclick="()=>Start(Simular(e),true)">Ensaiar com resultados fictícios</button>
  @if(e.Show && !e.Aberto){
- <button disabled="@(busy || escolhasTraje.Count>0)" @onclick="Oficial">🏆 Iniciar premiação</button>
+ <button data-palco disabled="@(busy || escolhasTraje.Count>0)" @onclick="Oficial">🏆 Iniciar premiação</button>
  }
  @if(!e.Aberto && e.Show){
  <button disabled="@busy" @onclick="()=>FotoOficial(e,false,true)">Baixar foto com todos os participantes</button>
@@ -544,7 +563,7 @@ else {
  void Start(Evento dados,bool teste=false){
    inicio=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
    piadasDaNoite.Clear();
-   pagina=-1;intervalo=fimShow=false;Cartoes.Clear();ultimoPonto="";
+   automatico=false;pagina=-1;intervalo=fimShow=false;Cartoes.Clear();ultimoPonto="";
    simulacao=teste;
    palco=dados;
    Slides.Clear();

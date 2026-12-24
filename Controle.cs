@@ -44,7 +44,7 @@ public partial class App
     async Task Fechar(string chave){
         try{await Transmitir("fechar",chave,new {});}catch(HttpRequestException){}
     }
-    string Passo=>$"{intervalo}-{fimShow}-{pagina}-{sequencia}-{stage}-{destino}-{abriu}-{busy}-{exibidos}-{reveal}-{rapido}-{simulacao}-{e?.Ano}";
+    string Passo=>$"{automatico}-{intervalo}-{fimShow}-{pagina}-{sequencia}-{stage}-{destino}-{abriu}-{busy}-{exibidos}-{reveal}-{rapido}-{simulacao}-{e?.Ano}";
     Dictionary<string,string> Comandos(){
         var c=new Dictionary<string,string>();
         if(e?.Admin!=true)return c;
@@ -54,14 +54,26 @@ public partial class App
             if(intervalo){c["intervalo"]="Continuar cerimônia";return c;}
             if(fimShow || pagina>=0){
                 c["voltar"]="← Voltar";
-                if(pagina>=0)c["memorias"]=pagina+1<Cartoes.Count?"Próxima memória":"Fechar cortinas";
+                if(!fimShow){
+                    if(pagina+1<Cartoes.Count){
+                        c["automatico"]=automatico?"Ⅱ Pausar memórias":"▶ Continuar memórias";
+                        c["memorias"]="Próximo slide →";
+                    }
+                    c["fechar"]="Fechar cortinas";
+                }
                 c["sair"]="Voltar ao painel";return c;
             }
             if(abriu){
                 c["intervalo"]="Intervalo";
                 if(stage>0)c["voltar"]="← Voltar uma cena";
                 foreach(var nome in Sons)c[nome]=nome switch{"risadas"=>"😂 Risadas","grilos"=>"🦗 Grilos","suspense"=>"😯 Suspense",_=>"👏 Aplausos"};
-                if(Slides[stage].Title==Festa){c["memorias"]="Memórias da Ceia";c["fechar"]="Fechar cortinas";}
+                if(Slides[stage].Title==Festa){
+                    c["memorias"]="📸 Memórias da Ceia";
+                    c["fechar"]="Fechar cortinas";
+                    c["creditos"]="Reiniciar créditos";
+                    c["sair"]="Voltar ao painel";
+                    return c;
+                }
             }
         }
         if(stage<0 && (busy || escolhasTraje.Count>0))return c;
@@ -83,7 +95,6 @@ public partial class App
                     c["aplaudir"]="👏 Aplaudir novamente";
                 }
                 if(s.Title==Elenco)c["repetir"]="Repetir desfile";
-                if(s.Title==Festa)c["creditos"]="Reiniciar créditos";
             }
             if(busy || s.Title==Elenco){
                 c["play"]="▶ Play";c["pausa"]="Ⅱ Pausa";c["stop"]="■ Stop";
@@ -102,7 +113,7 @@ public partial class App
             try{
                 var passo=Passo;
                 var comandos=Comandos();
-                var titulo=intervalo?"Intervalo":fimShow?"Feliz Natal":pagina>=0?"Memórias da Ceia":stage<0?"Painel":!abriu?"Cortinas":Titulo(Slides[stage].Title);
+                var titulo=intervalo?"Intervalo":fimShow?"Feliz Natal":pagina>=0?$"Memórias da Ceia · {pagina+1}/{Cartoes.Count}":stage<0?"Painel":!abriu?"Cortinas":Titulo(Slides[stage].Title);
                 var r=await Transmitir("tela",chave,new {passo,comandos,titulo,rapido,
                     selo=stage<0?"":Selo,tempo=segundosDiscurso,
                     volume=stage<0?0:volume[Faixa],
@@ -134,6 +145,7 @@ public partial class App
             case "voltar":await VoltarCena();break;
             case "intervalo":await Intervalo();break;
             case "emergencia":await Calar();break;
+            case "automatico":AlternarAlbum();break;
             case "memorias":await Memorias();break;
             case "fechar":await FecharShow();break;
             case "risadas":case "grilos":case "suspense":case "aplausos":await Efeito(cmd);break;
@@ -161,7 +173,23 @@ public partial class App
 
     static readonly string[] Sons=["aplausos","risadas","suspense","grilos"];
     record Lembranca(Guid Id,string Foto,string Legenda);
-    record Cartao(string Titulo,string Texto,string? Foto=null);
+    record Cartao(string Titulo,string Texto,string? Foto=null,Cartao[]? Grupo=null);
+    bool automatico;
+    long proximoSlide;
+    void AgendarSlide(){
+        proximoSlide=Environment.TickCount64+7000;
+        if(pagina<0 || pagina+1>=Cartoes.Count)automatico=false;
+    }
+    void AlternarAlbum(){automatico=!automatico;AgendarSlide();}
+    bool AvancoAutomatico(){
+        if(!automatico || fimShow || pagina<0 || intervalo || stage<0 ||
+            Environment.TickCount64<proximoSlide || pagina+1>=Cartoes.Count)return false;
+        pagina++;AgendarSlide();return true;
+    }
+    void Colagens(string titulo,IEnumerable<Cartao> fotos){
+        foreach(var grupo in fotos.Chunk(4))
+            Cartoes.Add(new(titulo,grupo[0].Texto,Grupo:grupo));
+    }
     List<Cartao> Cartoes=new();
     int pagina=-1;
     bool intervalo,fimShow,offline;
@@ -236,22 +264,24 @@ public partial class App
         if(destino>=0)return;
         await Calar();
         if(fimShow){fimShow=false;return;}
-        if(pagina>=0){pagina--;return;}
+        if(pagina>=0){pagina--;automatico=false;return;}
         if(stage>0){stage-=2;Next();}
     }
-    async Task FecharShow(){await Calar();fimShow=true;}
+    async Task FecharShow(){automatico=false;await Calar();fimShow=true;}
     async Task Memorias(){
         if(pagina<0){
             await Calar();
             var d=palco!;
             Cartoes.Clear();
-            foreach(var f in d.Album??[])Cartoes.Add(new("Nossa noite",f.Legenda,f.Foto));
-            foreach(var n in d.Memoria)Cartoes.Add(new(Memorial,n,fotoMemoria?d.Fotos?.GetValueOrDefault(n):null));
-            foreach(var n in d.Criancas)Cartoes.Add(new(Infancia,n,fotoCriancas?d.Fotos?.GetValueOrDefault(n):null));
+            Colagens("Nossa noite",(d.Album??[]).Select(f=>new Cartao("",f.Legenda,f.Foto)));
+            Colagens(Memorial,d.Memoria.Select(n=>new Cartao("",n,fotoMemoria?d.Fotos?.GetValueOrDefault(n):null)));
+            Colagens(Infancia,d.Criancas.Select(n=>new Cartao("",n,fotoCriancas?d.Fotos?.GetValueOrDefault(n):null)));
+            var premiados=new List<Cartao>();
             foreach(var cat in Ordenar(d).Append(Final)){
                 if(Podio(d,cat).FirstOrDefault() is Lugar l)
-                    foreach(var n in l.Nomes)Cartoes.Add(new(Titulo(cat),n,d.Fotos?.GetValueOrDefault(n)));
+                    foreach(var n in l.Nomes)premiados.Add(new(Titulo(cat),n,d.Fotos?.GetValueOrDefault(n)));
             }
+            Colagens("Vencedores da noite",premiados);
             foreach(var todos in new[]{true,false}){
                 var lista=Participantes(d,todos);
                 if(lista.Length==0)continue;
@@ -261,8 +291,9 @@ public partial class App
                 }catch(JSException){}
             }
             Cartoes.Add(new("Feliz Natal, família!",Mensagem(d)));
+            automatico=true;
         }
-        if(pagina+1>=Cartoes.Count)await FecharShow();else pagina++;
+        if(pagina+1>=Cartoes.Count)await FecharShow();else {pagina++;AgendarSlide();}
     }
     async Task AbrirAlbum(Evento d){
         Start(d);stage=Slides.Count-1;abriu=true;await Memorias();
