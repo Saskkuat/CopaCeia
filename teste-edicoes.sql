@@ -28,7 +28,27 @@ begin
  select jsonb_object_agg(c,'Bia'::text) into cedula from ceia.evento cross join lateral unnest(categorias) t(c);
  r:=public.copa('teste-eleitor',cedula);
  if r->'votos'<>'{}'::jsonb or not (r->>'votou')::boolean then raise exception 'Sigilo da cédula'; end if;
+ -- Uma cédula antiga pode ser alterada sem revelar nem substituir as outras escolhas.
+ r:=public.cedula_ceia('teste-eleitor',repeat('a',64),null,null);
+ if jsonb_array_length(r->'registradas')<>10 or r->'votos'<>'{}'::jsonb then raise exception 'Cédula legada'; end if;
+ perform public.cedula_ceia('teste-eleitor',repeat('a',64),'Capa de Revista - Melhor Pijama','');
+ if (select votos from ceia.acesso where not admin) is distinct from (cedula-'Capa de Revista - Melhor Pijama') then raise exception 'Perda de votos'; end if;
  r:=public.copa('teste-mestre',null);
+ if not (r#>>'{eleitores,0,votou}')::boolean then raise exception 'Voto incompleto ignorado'; end if;
+ update ceia.evento set nomes=array['Ana','Bia','Clara'];
+ perform public.cedula_ceia('teste-eleitor',repeat('a',64),'Capa de Revista - Melhor Pijama','Clara');
+ r:=public.cedula_ceia('teste-eleitor',repeat('a',64),null,null);
+ if r->'votos' is distinct from '{"Capa de Revista - Melhor Pijama":"Clara"}'::jsonb then raise exception 'Retomada incorreta'; end if;
+ r:=public.cedula_ceia('teste-eleitor',repeat('b',64),null,null);
+ if r->'votos'<>'{}'::jsonb or jsonb_array_length(r->'registradas')<>10 then raise exception 'Leitura por outro navegador'; end if;
+ perform public.cedula_ceia('teste-eleitor',repeat('b',64),'Capa de Revista - Melhor Pijama','Bia');
+ r:=public.cedula_ceia('teste-eleitor',repeat('a',64),null,null);
+ if r->'votos'<>'{}'::jsonb or (select votos from ceia.acesso where not admin) is distinct from cedula then raise exception 'Troca entre dispositivos'; end if;
+ begin
+  perform public.cedula_ceia('teste-eleitor',repeat('a',64),'Modo Avião','Ana');
+  raise exception 'Autovoto por categoria aceito';
+ exception when others then if sqlerrm<>'Escolha inválida' then raise; end if; end;
+ r:=public.cedula_ceia('teste-mestre',repeat('a',64),null,null);
  if r->'placar'<>'[]'::jsonb or (r->>'mostrar')::boolean or (r->>'show')::boolean or (r#>'{eleitores,0}') ? 'votos'
  then raise exception 'Prévia ou voto individual disponível'; end if;
  tela:=public.palco_ceia('criar','teste-mestre','{}');
@@ -47,6 +67,12 @@ begin
  if r->>'comando' is distinct from 'emergencia' then raise exception 'Corte de som sem prioridade'; end if;
  perform public.palco_ceia('fechar',tela->>'chave','{}');
  perform public.definir_fim('teste-mestre',now()-interval '1 minute');
+ begin
+  perform public.cedula_ceia('teste-eleitor',repeat('b',64),'Modo Avião','Clara');
+  raise exception 'Gravação após o prazo';
+ exception when others then if sqlerrm<>'Encerrada' then raise; end if; end;
+ r:=public.cedula_ceia('teste-eleitor',repeat('b',64),null,null);
+ if r->'votos'<>'{}'::jsonb or r ? 'registradas' then raise exception 'Leitura após o prazo'; end if;
  r:=public.copa('teste-eleitor',null);
  if r->'placar'<>'[]'::jsonb or r->'votos'<>'{}'::jsonb then raise exception 'Quebra de sigilo após encerrar'; end if;
  if (select count(*) from ceia.copias where motivo like 'Encerramento %')<>1 then raise exception 'Cópia automática ausente ou duplicada'; end if;

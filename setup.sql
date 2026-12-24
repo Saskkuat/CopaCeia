@@ -17,6 +17,7 @@ alter table ceia.acesso add column if not exists id uuid default gen_random_uuid
 alter table ceia.acesso add column if not exists nome text;
 alter table ceia.acesso add column if not exists convite uuid unique;
 alter table ceia.acesso add column if not exists legado boolean not null default true;
+alter table ceia.acesso add column if not exists origens jsonb default '{}';
 alter table ceia.acesso add column if not exists ativo boolean not null default true;
 alter table ceia.evento alter column parcial set default false;
 alter table ceia.evento alter column antecipado set default false;
@@ -96,7 +97,7 @@ begin
    or exists(select from jsonb_each_text(escolha) x where not (x.key=any(e.categorias)) or x.value is null or lower(btrim(x.value))=lower(btrim(a.nome)) or not(x.value=any(e.nomes)))
   then raise exception 'Cédula inválida'; end if;
   if clock_timestamp()>=e.fim then raise exception 'Encerrada'; end if;
-  update ceia.acesso set votos=escolha where chave=a.chave returning * into a;
+  update ceia.acesso set origens='{}',votos=escolha where chave=a.chave returning * into a;
  end if;
  aberto:=clock_timestamp()<e.fim;
  if not aberto then perform ceia.fechamento(); end if;
@@ -114,7 +115,7 @@ begin
  end if;
  resultado:=(to_jsonb(e)-'album'-'frases')||case when a.admin then jsonb_build_object(
   'album',coalesce(e.album,'[]'),'frases',coalesce(e.frases,'{}'),
-  'eleitores',coalesce((select jsonb_agg(jsonb_build_object('id',id,'nome',coalesce(nome,''),'ativo',ativo,'codigo',convite,'votou',(select count(*) from jsonb_each_text(votos) where lower(btrim(value)) is distinct from lower(btrim(nome)))=cardinality(e.categorias)) order by nome) from ceia.acesso where not admin),'[]'::jsonb),
+  'eleitores',coalesce((select jsonb_agg(jsonb_build_object('id',id,'nome',coalesce(nome,''),'ativo',ativo,'codigo',convite,'votou',(select count(*) from jsonb_each_text(votos) where lower(btrim(value)) is distinct from lower(btrim(nome)))>0) order by nome) from ceia.acesso where not admin),'[]'::jsonb),
   'trajes',coalesce((select jsonb_object_agg(nome,traje) from ceia.trajes),'{}'::jsonb),
   'figurinhas',coalesce((select jsonb_object_agg(lado||categoria,imagem) from ceia.figurinhas),'{}'::jsonb),
   'fotos',coalesce((select jsonb_object_agg(nome,foto) from ceia.fotos),'{}'::jsonb)
@@ -122,9 +123,9 @@ begin
   'nomes',array(select x from unnest(e.nomes) t(x) where lower(btrim(x)) is distinct from lower(btrim(a.nome))),
   'fotos',coalesce((select jsonb_object_agg(nome,foto) from ceia.fotos where aberto and nome=any(e.nomes)
    and lower(btrim(nome)) is distinct from lower(btrim(a.nome))),'{}'::jsonb)
- ) end ||jsonb_build_object('versao',10,'admin',a.admin,'aberto',aberto,
+ ) end ||jsonb_build_object('versao',11,'admin',a.admin,'aberto',aberto,
  'votos','{}'::jsonb,'votou',not a.admin and (select count(*) from jsonb_each_text(a.votos)
-   where lower(btrim(value)) is distinct from lower(btrim(a.nome)))=cardinality(e.categorias),
+   where lower(btrim(value)) is distinct from lower(btrim(a.nome)))>0,
  'show',mostrar,'mostrar',mostrar,'placar',coalesce(placar,'[]'::jsonb));
  if a.admin then
   if not aberto and (select dados from ceia.historico where ano=e.ano order by id desc limit 1)
@@ -147,6 +148,46 @@ begin
 end $$;
 revoke all on function public.copa(text,jsonb) from public,authenticated;
 grant execute on function public.copa(text,jsonb) to anon;
+
+-- O link autoriza votar. A chave privada do navegador restringe a leitura
+-- às escolhas que ele próprio gravou, sem revelar votos de outros aparelhos.
+create or replace function public.cedula_ceia(token text, dispositivo text, categoria text, candidato text)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare
+ a ceia.acesso; e ceia.evento; r jsonb; origem text;
+begin
+ perform pg_advisory_xact_lock_shared(261224);
+ if dispositivo is null or dispositivo !~ '^[a-f0-9]{64}$' then raise exception 'Dispositivo inválido'; end if;
+ origem:=encode(sha256(convert_to(dispositivo,'UTF8')),'hex');
+ if categoria is null then
+  r:=public.copa(token,null);
+  if (r->>'admin')::boolean or not (r->>'aberto')::boolean then return r; end if;
+ end if;
+ select * into a from ceia.acesso where ativo and not admin and
+  ((legado and chave=sha256(convert_to(token,'UTF8'))) or convite::text=token) for update;
+ if not found then raise exception 'Acesso inválido'; end if;
+ select * into strict e from ceia.evento where id=1 for share;
+ if categoria is null then
+  return r || (select jsonb_build_object(
+    'registradas',coalesce(jsonb_agg(x.key),'[]'::jsonb),
+    'votos',coalesce(jsonb_object_agg(x.key,x.value) filter(where (a.origens->>x.key)=origem),'{}'::jsonb))
+   from jsonb_each_text(a.votos) x where x.key=any(e.categorias) and x.value=any(e.nomes)
+    and lower(btrim(x.value)) is distinct from lower(btrim(a.nome)));
+ end if;
+ if not (categoria=any(e.categorias)) or candidato is null or
+    (candidato<>'' and (not (candidato=any(e.nomes)) or lower(btrim(candidato))=lower(btrim(a.nome))))
+ then raise exception 'Escolha inválida'; end if;
+ if clock_timestamp()>=e.fim then raise exception 'Encerrada'; end if;
+ if candidato='' then
+  update ceia.acesso set votos=votos-categoria,origens=coalesce(origens,'{}')-categoria where id=a.id;
+ else
+  update ceia.acesso set votos=jsonb_set(votos,array[categoria],to_jsonb(candidato)),
+    origens=jsonb_set(coalesce(origens,'{}'),array[categoria],to_jsonb(origem)) where id=a.id;
+ end if;
+ return jsonb_build_object('ok',true);
+end $$;
+revoke all on function public.cedula_ceia(text,text,text,text) from public,authenticated;
+grant execute on function public.cedula_ceia(text,text,text,text) to anon;
 
 create or replace function public.definir_fim(token text, prazo timestamptz)
 returns jsonb language plpgsql security definer set search_path='' as $$
@@ -265,7 +306,7 @@ end $$;
 revoke all on function public.gerir_ceia(text,text,uuid,text,text) from public,authenticated;
 grant execute on function public.gerir_ceia(text,text,uuid,text,text) to anon;
 
-create or replace function public.versao_ceia() returns int language sql as $$select 10$$;
+create or replace function public.versao_ceia() returns int language sql as $$select 11$$;
 grant execute on function public.versao_ceia() to anon;
 
 create or replace function public.rever_ceia(token text, edicao bigint)
@@ -340,7 +381,7 @@ begin
    categorias=e.categorias||array(select x from unnest(array['Fiscal da Farofa','Sumiu na Louça',
    'Patrimônio Histórico','CEO do Sofá','Influencer da Família','Ministro da Economia']) t(x)
    where not (x=any(e.categorias))) where id=1;
-  update ceia.acesso set votos='{}',legado=false,convite=case when ativo then gen_random_uuid() else null end where not admin;
+  update ceia.acesso set origens='{}',votos='{}',legado=false,convite=case when ativo then gen_random_uuid() else null end where not admin;
  else raise exception 'Ação inválida';
  end case;
  return public.copa(token,null);

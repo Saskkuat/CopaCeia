@@ -24,6 +24,7 @@ jobs:
           { echo 'create role anon; create role authenticated;'; cat setup.sql setup.sql teste-edicoes.sql; } |
             docker exec -i ceia-ci psql -U postgres -v ON_ERROR_STOP=1
       - run: node teste-offline.cjs
+      - run: node teste-cedula.cjs
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
@@ -35,7 +36,7 @@ jobs:
           rm -f index.html.br index.html.gz leve.html.br leve.html.gz controle.html.br controle.html.gz
           rm -f offline.js.br offline.js.gz
           find _framework audio -type f ! -name '*.gz' ! -name '*.br' ! -name '*.pdb' > arquivos.txt
-          printf '%s\n' index.html appsettings.json ceia.js gala.js noite.js site.css >> arquivos.txt
+          printf '%s\n' index.html appsettings.json ceia.js cedula.js gala.js noite.js site.css >> arquivos.txt
           test -s controle.js
           test -s _framework/blazor.webassembly.js
           test -s leve.js

@@ -40,13 +40,44 @@ public partial class App : IDisposable
         var pos=Array.FindIndex(Guia,x=>x.Nome==c);
         return pos<0 ? int.MaxValue : pos;
     });
-    int Faltam => e!.Categorias.Count(c=>!e.Votos.ContainsKey(c));
-    ElementReference confirmacao;
-    async Task Confirmar()
-    {
-        msg=Demo?"Ensaio concluído. Nenhum voto gravado.":"Voto salvo com sucesso!";
-        try { await JS.InvokeVoidAsync("mostrarConfirmacao",confirmacao); }
-        catch(JSException){ /* A mensagem permanece na página. */ }
+    string dispositivo="";
+    readonly HashSet<string> gravando=new(),ocultas=new();
+    readonly Dictionary<string,string> falhas=new(),pendentes=new();
+    void LimparVotos(){
+        dispositivo="";ocultas.Clear();gravando.Clear();falhas.Clear();pendentes.Clear();
+    }
+    bool Registrada(string cat)=>ocultas.Contains(cat)||e!.Votos.ContainsKey(cat);
+    int Faltam=>e!.Categorias.Count(c=>!Registrada(c));
+    string Selecionado(string cat)=>pendentes.GetValueOrDefault(cat)??falhas.GetValueOrDefault(cat)??
+        e!.Votos.GetValueOrDefault(cat)??(ocultas.Contains(cat)?"__anterior":"");
+    string EstadoVoto(string cat)=>gravando.Contains(cat)?"Salvando…":falhas.ContainsKey(cat)?
+        "⚠ Alteração sem confirmação. Confira a conexão e o prazo.":Registrada(cat)?
+        (Demo?"✓ Ensaio":"✓ Voto registrado"):"Sem voto · opcional";
+    Task EscolherFoto(string nome){
+        var cat=categoriaFotos;categoriaFotos="";
+        return Gravar(cat,nome);
+    }
+    record Recibo(bool Ok);
+    async Task Gravar(string cat,string nome){
+        if(e is not {Admin:false,Aberto:true} atual || busy || !gravando.Add(cat))return;
+        pendentes[cat]=nome;falhas.Remove(cat);
+        try{
+            if(!Demo){
+                using var req=new HttpRequestMessage(HttpMethod.Post,Config["Url"]!.TrimEnd('/')+"/rest/v1/rpc/cedula_ceia");
+                req.Headers.Add("apikey",Config["Key"]);
+                req.Content=JsonContent.Create(new {token=token.Trim(),dispositivo,categoria=cat,candidato=nome});
+                using var limite=new CancellationTokenSource(TimeSpan.FromSeconds(18));
+                using var res=await Http.SendAsync(req,limite.Token);
+                res.EnsureSuccessStatusCode();
+                if((await res.Content.ReadFromJsonAsync<Recibo>(limite.Token))?.Ok!=true)throw new HttpRequestException();
+            }
+            if(e?.Votos==atual.Votos){
+                ocultas.Remove(cat);
+                Change(cat,nome);
+            }
+        }catch(Exception ex) when(ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException){
+            if(e?.Votos==atual.Votos)falhas[cat]=nome;
+        }finally{pendentes.Remove(cat);gravando.Remove(cat);}
     }
     readonly PeriodicTimer relogio = new(TimeSpan.FromSeconds(1));
     TimeSpan ajuste;
@@ -92,7 +123,7 @@ public partial class App : IDisposable
                 res.EnsureSuccessStatusCode();
                 var dados=await res.Content.ReadFromJsonAsync<Prazo>();
                 if(!ReferenceEquals(e,atual) || busy)continue;
-                if(dados==null){await Exit();msg="Acesso vencido. Peça o link da edição atual.";StateHasChanged();continue;}
+                if(dados==null){if(gravando.Count>0)continue;await Exit();msg="Acesso vencido. Peça o link da edição atual.";StateHasChanged();continue;}
                 e=atual with {Fim=dados.Fim,Aberto=dados.Aberto};
                 Sincronizar(res.Headers.Date);
                 if(!dados.Aberto){msg="Votação encerrada. Só contam os votos salvos.";StateHasChanged();}

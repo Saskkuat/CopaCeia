@@ -381,3 +381,5 @@ section details summary{color:#ffdf98}
  .lembrancas .postal h2{font-size:24px}
  .postal .colagem{height:55dvh}
 }
+.categoria .estado-voto{color:#145343;font-weight:700;font-size:15px;margin:0 0 10px}
+.categoria .estado-voto:has(+button){color:#912336}

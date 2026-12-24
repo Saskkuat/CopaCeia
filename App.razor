@@ -400,7 +400,7 @@ else {
  }
  </details>
  <details><summary>Alterar encerramento</summary>
- <form @onsubmit="()=>Enviar(false,true)" @onsubmit:preventDefault>
+ <form @onsubmit="()=>Enviar(true)" @onsubmit:preventDefault>
  <label>Data e hora de Brasília<input type="datetime-local" required @bind="fimLocal" disabled="@busy" /></label>
  <p>Um horário passado encerra a votação. Um horário futuro permite votar novamente.</p>
  <button disabled="@busy">Salvar prazo</button>
@@ -457,25 +457,33 @@ else {
  }
  </details>}
  @if(!e.Admin && e.Aberto){
- <p><strong>Vote em todas as @e.Categorias.Length categorias.</strong><br/>Escolha um nome em cada uma e toque em “Salvar voto” no final.</p>
- <p>Não é permitido votar em si mesmo. Se o seu nome aparecer, avise o organizador.</p>
- @if(e.Votou){<p class="sigilo">✓ Voto registrado. Suas escolhas anteriores são sigilosas. Para substituí-las, preencha todas as categorias novamente.</p>}
+ <p><strong>Escolheu, salvou.</strong> Vote nas categorias que quiser. Pode deixar o pijama para depois e mudar só uma escolha até o encerramento.</p>
+ <p>Aguarde o ✓ de cada categoria. Não é permitido votar em si mesmo.</p>
+ @if(ocultas.Count>0){<p class="sigilo">Os votos anteriores ou feitos em outro navegador continuam valendo. Onde aparecer “Já votou”, escolha um nome apenas se quiser trocar.</p>}
  <div class="andamento">
- <span>@(e.Categorias.Length-Faltam) de @e.Categorias.Length preenchidas</span>
+ <span>@(e.Categorias.Length-Faltam) de @e.Categorias.Length registradas</span>
  <span>Tempo restante <strong role="timer">@restante</strong></span>
- <progress aria-label="Categorias preenchidas" max="@e.Categorias.Length" value="@(e.Categorias.Length-Faltam)"></progress>
+ <progress aria-label="Categorias registradas" max="@e.Categorias.Length" value="@(e.Categorias.Length-Faltam)"></progress>
  </div>
  <fieldset disabled="@busy">
  @foreach(var (cat,numero) in Ordenar(e).Select((c,i)=>(c,i+1))){
+ var enviando=gravando.Contains(cat);
+ var registrada=Registrada(cat);
  <label class="categoria" @key="cat">@numero. @cat
  <span>@Descricao(cat,e)</span>
- <button type="button" class="ver-foto" @onclick="()=>categoriaFotos=cat">
+ <button type="button" class="ver-foto" disabled="@enviando" @onclick="()=>categoriaFotos=cat">
  @if(e.Votos.TryGetValue(cat,out var escolhido) && e.Fotos?.TryGetValue(escolhido,out var rosto)==true){<img alt="" src="@rosto" />}
  Ver candidatos com foto</button>
- <select required value="@e.Votos.GetValueOrDefault(cat)" @onchange="a=>Change(cat,a.Value?.ToString())">
- <option value="">Escolha alguém</option>
+ <select disabled="@enviando" value="@Selecionado(cat)" @onchange="a=>Gravar(cat,a.Value?.ToString()??string.Empty)">
+ @if(ocultas.Contains(cat)){<option value="__anterior" disabled>✓ Já votou · manter escolha</option>}
+ <option value="">@(registrada?"Retirar voto desta categoria":"Escolha alguém ou deixe em branco")</option>
  @foreach(var name in candidatos){<option value="@name">@name</option>}
- </select></label>
+ </select>
+ <span class="estado-voto" role="status">@EstadoVoto(cat)</span>
+ @if(falhas.TryGetValue(cat,out var repetir)){
+ <button type="button" class="light" disabled="@enviando" @onclick="()=>Gravar(cat,repetir)">Tentar novamente</button>
+ }
+ </label>
  }
  @if(categoriaFotos!=""){
  <div class="seletor" role="dialog" aria-modal="true" aria-label="Escolher candidato">
@@ -483,48 +491,35 @@ else {
  <h2>@categoriaFotos</h2>
  <div class="opcoes-fotos">
  @foreach(var n in candidatos){
- <button type="button" @onclick='()=>{Change(categoriaFotos,n);categoriaFotos="";}'>
+ <button type="button" @onclick="()=>EscolherFoto(n)">
  @if(e.Fotos?.TryGetValue(n,out var fotoNome)==true){<img src="@fotoNome" alt=""/>}else{<span>@n.FirstOrDefault()</span>}
  @n</button>}
  </div></section></div>}
  <div class="lenda"><strong>🏆 @(e.Categorias.Length+1). @Titulo(Final)</strong>
  <p>@Descricao(Final,e) O prêmio vai automaticamente para quem vencer mais categorias.</p></div>
- <p aria-live="polite" class="pendencias">
- @if(Faltam>0){
- @(Faltam==1?"Falta 1 categoria para salvar.":$"Faltam {Faltam} categorias para salvar.")
- }else{
- @(saved?"Voto registrado. Você ainda pode alterá-lo.":"Tudo preenchido! Salve para confirmar seu voto.")
- }
- </p>
- <button disabled="@(Faltam!=0 || saved)" @onclick="()=>Enviar(true)">@(busy?"Aguarde…":saved?"✓ Voto salvo":"Salvar voto")</button>
+ <p aria-live="polite" class="pendencias">@(gravando.Count>0?"Salvando… aguarde antes de sair.":falhas.Count>0?"Há escolhas sem confirmação. Confira as categorias indicadas.":Demo?"Ensaio local. Nenhum voto enviado.":"Você pode voltar pelo mesmo link até o encerramento.")</p>
  </fieldset>
  }
- @if(!Demo){<button disabled="@busy" class="back" @onclick="()=>Enviar(false)">Atualizar e descartar alterações locais</button>}
- <button disabled="@busy" class="back" @onclick="Exit">Sair</button>
+ @if(!Demo){<button disabled="@(busy || gravando.Count>0)" class="back" @onclick="()=>Enviar(false)">Conferir votos registrados</button>}
+ <button disabled="@(busy || gravando.Count>0)" class="back" @onclick="Exit">Sair</button>
 }
 <p role="status">@msg</p>
-<dialog @ref="confirmacao" aria-labelledby="confirmTitle">
- <span aria-hidden="true">✓</span>
- <h2 id="confirmTitle">@(Demo?"Ensaio concluído":"Voto salvo com sucesso!")</h2>
- <p>@(Demo?"Nenhum voto foi gravado no ensaio.":"Todas as suas escolhas foram registradas. Você pode alterá-las e salvar novamente até o encerramento.")</p>
- <form method="dialog"><button autofocus>Entendi</button></form>
-</dialog>
 </main>
 
 @code {
  bool Demo=>string.IsNullOrWhiteSpace(Config["Url"]);
  string token="",msg="",categoriaFotos="";
- bool busy,reveal,saved,abriu;
+ bool busy,reveal,abriu;
  int stage=-1;
  Evento? e;
  record Linha(string Categoria,string Nome,int Total);
- record Evento(bool Admin,bool Aberto,bool Show,bool Mostrar,DateTimeOffset Fim,string[] Categorias,string[] Nomes,string[] Memoria,string[] Criancas,Dictionary<string,string> Votos,Linha[] Placar,int Ano=2026,Eleitor[]? Eleitores=null,Dictionary<string,string>? Fotos=null,Edicao[]? Historico=null,Dictionary<string,string>? Figurinhas=null,Dictionary<string,string>? Descricoes=null,Dictionary<string,string>? Trajes=null,Copia[]? Copias=null,Campeoes[]? Lendas=null,bool Votou=false,Dictionary<string,string>? Frases=null,Lembranca[]? Album=null);
+ record Evento(bool Admin,bool Aberto,bool Show,bool Mostrar,DateTimeOffset Fim,string[] Categorias,string[] Nomes,string[] Memoria,string[] Criancas,Dictionary<string,string> Votos,Linha[] Placar,int Ano=2026,Eleitor[]? Eleitores=null,Dictionary<string,string>? Fotos=null,Edicao[]? Historico=null,Dictionary<string,string>? Figurinhas=null,Dictionary<string,string>? Descricoes=null,Dictionary<string,string>? Trajes=null,Copia[]? Copias=null,Campeoes[]? Lendas=null,bool Votou=false,Dictionary<string,string>? Frases=null,Lembranca[]? Album=null,string[]? Registradas=null);
  List<(string Title,string[]? Names)> Slides=new();
  async Task Exit(){
    try{await JS.InvokeVoidAsync("noite.acordar",false);}catch(JSException){}
-   offline=false;stage=-1;Cartoes.Clear();teste=legenda=frase=mensagemAlbum="";DesligarControle();categoriaFotos=adminStatus="";escolhasTraje.Clear();palco=e=null;texto=categoriaTexto=premio=homenagem=crianca=pessoa=novo=token=msg="";copiado=null;Slides.Clear();saved=false;}
+   offline=false;stage=-1;Cartoes.Clear();teste=legenda=frase=mensagemAlbum="";DesligarControle();categoriaFotos=adminStatus="";escolhasTraje.Clear();palco=e=null;texto=categoriaTexto=premio=homenagem=crianca=pessoa=novo=token=msg="";copiado=null;Slides.Clear();LimparVotos();}
  void Change(string cat,string? name){
-   saved=false;msg="";
+   msg="";
    if(string.IsNullOrEmpty(name)) e!.Votos.Remove(cat);
    else e!.Votos[cat]=name;
  }
@@ -536,28 +531,29 @@ else {
    Sincronizar(null);
  }
  DateTime fimLocal;
- async Task Enviar(bool save,bool editarFim=false){
-   if(busy || (save && (Faltam!=0 || saved)))return;
-   if(Demo){await Confirmar();return;}
+ async Task Enviar(bool editarFim=false){
+   if(busy || gravando.Count>0 || Demo)return;
    busy=true;msg="";
    try{
-     var rpc=editarFim?"definir_fim":"copa";
+     var rpc=editarFim?"definir_fim":"cedula_ceia";
+     if(!editarFim)dispositivo=await JS.InvokeAsync<string>("dispositivoCeia",token.Trim());
      using var req=new HttpRequestMessage(HttpMethod.Post,Config["Url"]!.TrimEnd('/')+"/rest/v1/rpc/"+rpc);
      req.Headers.Add("apikey",Config["Key"]);
      req.Content=editarFim
        ? JsonContent.Create(new {token=token.Trim(),prazo=new DateTimeOffset(DateTime.SpecifyKind(fimLocal,DateTimeKind.Unspecified),TimeSpan.FromHours(-3))})
-       : JsonContent.Create(new {token=token.Trim(),escolha=save?e?.Votos:null});
+       : JsonContent.Create(new {token=token.Trim(),dispositivo,categoria=(string?)null,candidato=(string?)null});
      using var res=await Http.SendAsync(req);
      res.EnsureSuccessStatusCode();
      e=await res.Content.ReadFromJsonAsync<Evento>();
-     saved=e!.Votou;
+     ocultas.Clear();falhas.Clear();
+     foreach(var cat in e!.Registradas??[])if(!e.Votos.ContainsKey(cat))ocultas.Add(cat);
      novaData=new(e.Ano+1,12,24,20,0,0);
      candidatos=OrdenarNomes(e.Nomes);
      Sincronizar(res.Headers.Date);
      fimLocal=e.Fim.ToOffset(TimeSpan.FromHours(-3)).DateTime;
      if(editarFim)msg="Prazo atualizado!";
-     if(save && saved)await Confirmar();
-   }catch{msg=editarFim?"Não foi possível confirmar o prazo. Atualize o painel.":save?"Não foi possível confirmar o voto. Confira o prazo e atualize.":"Confira o token e a conexão.";}
+
+   }catch{msg=editarFim?"Não foi possível confirmar o prazo. Atualize o painel.":"Confira o token e a conexão.";}
    finally{busy=false;}
  }
  void Start(Evento dados,bool teste=false){
