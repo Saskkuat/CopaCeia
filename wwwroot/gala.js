@@ -10,8 +10,8 @@ window.gala=(()=>{
    if(clap){clap.pause();clap=null;}
    if(bus){bus.disconnect();bus=null;}
    if(nome==="silencio")return;
-   if(nome==="aplausos"){
-     clap=new Audio("audio/aplausos.mp3");
+   if(["aplausos","risadas","suspense","grilos"].includes(nome)){
+     clap=new Audio("audio/"+nome+(nome==="aplausos"?".mp3":".wav"));
      clap.volume=volume/100;
      return clap.play();
    }
@@ -48,7 +48,7 @@ window.gala=(()=>{
      const img=new Image();img.onload=()=>ok(img);img.onerror=()=>ok(null);img.src=src;
    });
  }
- async function foto(ano,selo,pessoas,todos=false){
+ async function foto(ano,selo,pessoas,todos=false,mostrar=false){
    const canvas=document.createElement("canvas"),c=canvas.getContext("2d");
    const max=Math.max(...pessoas.map(p=>p.total));
    const fotos=await Promise.all(pessoas.map(p=>carregar(p.foto)));
@@ -103,6 +103,7 @@ window.gala=(()=>{
    });
    linha(selo|| (todos?"Obrigado por fazer parte desta festa!":"Feliz Natal, família!"),w/2,h-97,56,"#ffd87a");
    const a=document.createElement("a");a.download="Copa-da-Ceia-"+ano+(todos?"-creditos":"-campeoes")+(selo?"-simulacao":"")+".png";
+   if(mostrar)return canvas.toDataURL("image/jpeg",.89);
    a.href=canvas.toDataURL("image/png");a.click();
  }
  async function preparar(){

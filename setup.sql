@@ -57,6 +57,32 @@ create table if not exists ceia.copias(
  id bigint generated always as identity primary key,criado timestamptz not null default clock_timestamp(),
  ano int not null,motivo text not null,dados jsonb not null
 );
+alter table ceia.evento add column if not exists frases jsonb default '{}';
+alter table ceia.evento add column if not exists album jsonb default '[]';
+create unique index if not exists ceia_fechamento on ceia.copias(ano,motivo) where motivo like 'Encerramento %';
+create or replace function ceia.fechamento() returns void language plpgsql security definer set search_path='' as $$
+declare e ceia.evento; rotulo text;
+begin
+ perform pg_advisory_xact_lock_shared(261224);
+ select * into e from ceia.evento where id=1 and fim<=clock_timestamp() for share;
+ if not found then return; end if;
+ rotulo:='Encerramento '||to_char(e.fim at time zone 'America/Sao_Paulo','DD/MM/YYYY HH24:MI:SS');
+ if exists(select from ceia.copias where ano=e.ano and motivo=rotulo) then return; end if;
+ insert into ceia.copias(ano,motivo,dados) values(e.ano,rotulo,
+    jsonb_build_object('evento',to_jsonb(e),
+   'acesso',(select jsonb_agg(a) from ceia.acesso a where not admin),
+   'fotos',(select jsonb_agg(f) from ceia.fotos f),
+   'figurinhas',(select jsonb_agg(f) from ceia.figurinhas f),
+   'trajes',(select jsonb_agg(t) from ceia.trajes t))) on conflict do nothing;
+end $$;
+revoke all on function ceia.fechamento() from public,anon,authenticated;
+do $$
+begin
+ if exists(select from pg_extension where extname='pg_cron') then
+  perform cron.schedule('copa-ceia-fechamento','* * * * *','select ceia.fechamento()');
+ end if;
+exception when others then raise notice 'Sem agendamento. Cópia no primeiro acesso.';
+end $$;
 create or replace function public.copa(token text, escolha jsonb default null)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare e ceia.evento; a ceia.acesso; aberto boolean; mostrar boolean; placar jsonb; resultado jsonb;
@@ -73,6 +99,7 @@ begin
   update ceia.acesso set votos=escolha where chave=a.chave returning * into a;
  end if;
  aberto:=clock_timestamp()<e.fim;
+ if not aberto then perform ceia.fechamento(); end if;
  mostrar:=a.admin and not aberto;
  if mostrar then
   with contagem as (
@@ -85,7 +112,8 @@ begin
     select 'Campeão da Ceia',nome,count(*) from classificados where pos=1 group by nome
   ) select jsonb_agg(l order by total desc,nome) into placar from linhas l;
  end if;
- resultado:=to_jsonb(e)||case when a.admin then jsonb_build_object(
+ resultado:=(to_jsonb(e)-'album'-'frases')||case when a.admin then jsonb_build_object(
+  'album',coalesce(e.album,'[]'),'frases',coalesce(e.frases,'{}'),
   'eleitores',coalesce((select jsonb_agg(jsonb_build_object('id',id,'nome',coalesce(nome,''),'ativo',ativo,'codigo',convite,'votou',(select count(*) from jsonb_each_text(votos) where lower(btrim(value)) is distinct from lower(btrim(nome)))=cardinality(e.categorias)) order by nome) from ceia.acesso where not admin),'[]'::jsonb),
   'trajes',coalesce((select jsonb_object_agg(nome,traje) from ceia.trajes),'{}'::jsonb),
   'figurinhas',coalesce((select jsonb_object_agg(lado||categoria,imagem) from ceia.figurinhas),'{}'::jsonb),
@@ -94,7 +122,7 @@ begin
   'nomes',array(select x from unnest(e.nomes) t(x) where lower(btrim(x)) is distinct from lower(btrim(a.nome))),
   'fotos',coalesce((select jsonb_object_agg(nome,foto) from ceia.fotos where aberto and nome=any(e.nomes)
    and lower(btrim(nome)) is distinct from lower(btrim(a.nome))),'{}'::jsonb)
- ) end ||jsonb_build_object('versao',9,'admin',a.admin,'aberto',aberto,
+ ) end ||jsonb_build_object('versao',10,'admin',a.admin,'aberto',aberto,
  'votos','{}'::jsonb,'votou',not a.admin and (select count(*) from jsonb_each_text(a.votos)
    where lower(btrim(value)) is distinct from lower(btrim(a.nome)))=cardinality(e.categorias),
  'show',mostrar,'mostrar',mostrar,'placar',coalesce(placar,'[]'::jsonb));
@@ -145,6 +173,7 @@ begin
  perform pg_advisory_xact_lock_shared(261224);
  perform 1 from ceia.acesso where chave=sha256(convert_to(token,'UTF8')) and admin for update;
  if not found then raise exception 'Acesso restrito'; end if;
+ perform ceia.fechamento();
  if n is null or length(n) not between 1 and 80 then raise exception 'Nome inválido'; end if;
  case acao
  when 'desativar','reativar' then
@@ -185,6 +214,17 @@ begin
   insert into ceia.trajes(nome,traje)
    select key,value from jsonb_each_text(imagem::jsonb)
    on conflict(nome) do update set traje=excluded.traje;
+ when 'lembranca' then
+  if imagem is null or length(imagem)>240000 or imagem !~ '^data:image/jpeg;base64,[A-Za-z0-9+/]+=*$' then raise exception 'Foto inválida'; end if;
+  update ceia.evento set album=coalesce(album,'[]')||jsonb_build_array(jsonb_build_object('id',gen_random_uuid(),'foto',imagem,'legenda',n))
+   where id=1 and jsonb_array_length(coalesce(album,'[]'))<24;
+  if not found then raise exception 'Álbum cheio'; end if;
+ when 'excluir_lembranca' then
+  update ceia.evento set album=coalesce((select jsonb_agg(x order by ord) from jsonb_array_elements(album) with ordinality a(x,ord) where x->>'id'<>alvo::text),'[]') where id=1 and alvo is not null;
+ when 'frase' then
+  if n not in ('Campeão da Ceia','Memórias da Ceia') and not exists(select from ceia.evento where n=any(categorias)) then raise exception 'Categoria inválida'; end if;
+  if imagem is not null and length(btrim(imagem)) not between 1 and 240 then raise exception 'Frase inválida'; end if;
+  update ceia.evento set frases=case when imagem is null then coalesce(frases,'{}')-n else jsonb_set(coalesce(frases,'{}'),array[n],to_jsonb(btrim(imagem))) end where id=1;
  when 'descricao' then
   if n<>'Campeão da Ceia' and not exists(select from ceia.evento where n=any(categorias)) then
    raise exception 'Categoria inválida';
@@ -225,7 +265,7 @@ end $$;
 revoke all on function public.gerir_ceia(text,text,uuid,text,text) from public,authenticated;
 grant execute on function public.gerir_ceia(text,text,uuid,text,text) to anon;
 
-create or replace function public.versao_ceia() returns int language sql as $$select 9$$;
+create or replace function public.versao_ceia() returns int language sql as $$select 10$$;
 grant execute on function public.versao_ceia() to anon;
 
 create or replace function public.rever_ceia(token text, edicao bigint)
@@ -296,7 +336,7 @@ begin
     'CEO do Sofá','Quem dorme primeiro depois da ceia.',
     'Influencer da Família','Quem transforma tudo em conteúdo.',
     'Ministro da Economia','Quem mais tenta economizar até no presente.');
-  update ceia.evento set ano=e.ano+1,fim=prazo,descricoes=extras||e.descricoes,
+  update ceia.evento set ano=e.ano+1,album='[]',fim=prazo,descricoes=extras||e.descricoes,
    categorias=e.categorias||array(select x from unnest(array['Fiscal da Farofa','Sumiu na Louça',
    'Patrimônio Histórico','CEO do Sofá','Influencer da Família','Ministro da Economia']) t(x)
    where not (x=any(e.categorias))) where id=1;
@@ -342,7 +382,7 @@ begin
  if acao='tela' then
   select * into p from ceia.palcos where tela=$2::uuid and expira>clock_timestamp() for update;
   if not found then raise exception 'Sessão encerrada'; end if;
-  if p.enviado>clock_timestamp()-interval '6 seconds' and p.estado->>'passo'=dados->>'passo' then cmd:=p.pedido; end if;
+  if p.enviado>clock_timestamp()-interval '6 seconds' and (p.pedido='emergencia' or p.estado->>'passo'=dados->>'passo') then cmd:=p.pedido; end if;
   if p.pedido is not null or p.estado is distinct from dados or p.visto<clock_timestamp()-interval '5 seconds' then
    update ceia.palcos set estado=dados,pedido=null,visto=clock_timestamp() where tela=p.tela;
   end if;
@@ -352,8 +392,8 @@ begin
  if not found then raise exception 'Sessão encerrada'; end if;
  if acao='enviar' then
   cmd:=dados->>'comando';
-  if p.visto<clock_timestamp()-interval '12 seconds' or p.pedido is not null
-    or (p.estado->>'passo') is distinct from (dados->>'passo')
+  if p.visto<clock_timestamp()-interval '12 seconds' or (cmd<>'emergencia' and
+    (p.pedido is not null or (p.estado->>'passo') is distinct from (dados->>'passo')))
     or not coalesce((p.estado->'comandos') ? cmd,false) then
    return jsonb_build_object('rejeitado',true,'estado',p.estado);
   end if;

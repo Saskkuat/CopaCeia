@@ -82,14 +82,18 @@ public partial class App
         segundosDiscurso=null;numeroPalmas++;palmas=false;exibidos=0;
         recado="";manualCreditos=false;
     }
-    async Task FotoOficial(Evento d,bool simulado=false,bool todos=false){
-        if(!simulado && (d.Aberto || !d.Admin))return;
-        try{
+    static object[] Participantes(Evento d,bool todos){
             var ganhos=Trofeus(d);
             var nomes=todos?OrdenarNomes(d.Nomes):ganhos.OrderByDescending(x=>x.Value).ThenBy(x=>x.Key).Select(x=>x.Key).ToArray();
             var lista=nomes.Select(n=>new {nome=n,total=ganhos.GetValueOrDefault(n),foto=d.Fotos?.GetValueOrDefault(n),
                  votos=d.Placar.Where(x=>x.Nome==n && d.Categorias.Contains(x.Categoria)).Sum(x=>x.Total),
                  categorias=d.Categorias.Where(c=>Podio(d,c).FirstOrDefault()?.Nomes.Contains(n)==true).ToArray()}).ToArray();
+            return lista;
+    }
+    async Task FotoOficial(Evento d,bool simulado=false,bool todos=false){
+        if(!simulado && (d.Aberto || !d.Admin))return;
+        try{
+            var lista=Participantes(d,todos);
             if(lista.Length==0){adminStatus=recado="Ainda não há vencedores.";return;}
             await JS.InvokeVoidAsync("gala.foto",d.Ano,simulado?"ENSAIO":"",lista,todos);
             adminStatus=recado="Foto oficial gerada em PNG.";

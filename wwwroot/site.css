@@ -330,3 +330,32 @@ details a{color:#ffdc82}
 .podio .pos-1:only-child{width:min(95%,720px)}
 .podio .pos-1:only-child .base{min-height:7vh}
 .podio .pos-1:only-child img{width:min(44vw,30vh)}
+.piada{max-width:44em;margin:.5em auto;color:#ffe1a6;font:italic clamp(18px,2.2vw,34px)/1.24 Georgia}
+.miniatura{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:8px}
+.miniatura img{width:100px;height:75px;object-fit:cover;border-radius:8px}
+.miniatura button{width:auto;margin-left:auto}
+.medalhistas>div{position:relative}
+.medalhistas .coroa{position:absolute;left:50%;top:0;translate:-50% -76%;font-size:clamp(42px,8vh,110px);line-height:1;filter:drop-shadow(0 2px 11px #ffcb51);animation:coroar 1.8s ease-out both}
+.pos-1:has(.coroa){padding-top:7vh}
+@keyframes coroar{0%,20%{opacity:0;transform:translateY(-45vh) rotate(-30deg)}80%{opacity:1;transform:translateY(6%) rotate(6deg)}100%{transform:rotate(-6deg)}}
+.fogos{position:fixed;inset:0;pointer-events:none;z-index:3}
+.fogos i{position:absolute;left:16%;top:28%;border-radius:50%;width:5px;height:5px;box-shadow:135px 0px 3px 1px #ffc030,88px 18px 3px 1px #fff5bd,125px 52px 3px 1px #ffc030,75px 50px 3px 1px #fff5bd,95px 95px 3px 1px #ffc030,50px 75px 3px 1px #fff5bd,52px 125px 3px 1px #ffc030,18px 88px 3px 1px #fff5bd,0px 135px 3px 1px #ffc030,-18px 88px 3px 1px #fff5bd,-52px 125px 3px 1px #ffc030,-50px 75px 3px 1px #fff5bd,-95px 95px 3px 1px #ffc030,-75px 50px 3px 1px #fff5bd,-125px 52px 3px 1px #ffc030,-88px 18px 3px 1px #fff5bd,-135px 0px 3px 1px #ffc030,-88px -18px 3px 1px #fff5bd,-125px -52px 3px 1px #ffc030,-75px -50px 3px 1px #fff5bd,-95px -95px 3px 1px #ffc030,-50px -75px 3px 1px #fff5bd,-52px -125px 3px 1px #ffc030,-18px -88px 3px 1px #fff5bd,0px -135px 3px 1px #ffc030,18px -88px 3px 1px #fff5bd,52px -125px 3px 1px #ffc030,50px -75px 3px 1px #fff5bd,95px -95px 3px 1px #ffc030,75px -50px 3px 1px #fff5bd,125px -52px 3px 1px #ffc030,88px -18px 3px 1px #fff5bd;animation:explosao 1.9s .4s 3 both}
+.fogos i:nth-child(2){left:81%;top:37%;animation-delay:1s}
+.fogos i:nth-child(3){left:47%;top:18%;animation-delay:1.65s}
+@keyframes explosao{0%{transform:scale(.03);opacity:0}20%{opacity:1}100%{transform:translateY(10vh) scale(1.35);opacity:0}}
+.lembrancas{position:fixed;inset:0;isolation:isolate;z-index:8;background:radial-gradient(ellipse at top,#185848,#041e1a 75%);display:flex;flex-direction:column;align-items:center;justify-content:safe center;overflow:auto;padding:2vh 4vw;color:#ffe7b1}
+.lembrancas button{width:auto;margin:5px;font-size:16px}
+.lembrancas .postal{animation:postal .75s ease both;max-width:96vw}
+.postal img{max-width:90vw;max-height:58dvh;object-fit:contain;border:5px solid #ffeed0;box-shadow:0 10px 26px #0008}
+.postal strong{display:block;font:700 clamp(22px,4.6vh,62px) Georgia;margin:1vh auto;max-width:26em}
+.postal h2{margin:.45em}
+.despedida{overflow:hidden}
+.despedida .veludo{--sentido:-1;animation:fechar-palco 2.3s ease-in-out both}
+.despedida .direita{--sentido:1}
+.despedida section{background:#28000abf;border:1px solid #efcb7c;padding:6vh 5vw;animation:postal 1.6s 1.9s both}
+.despedida h1{font:italic 700 clamp(46px,9vw,150px) Georgia;color:#ffe7ae}
+@keyframes postal{from{opacity:0;transform:translateY(2vh) scale(.96)}to{opacity:1;transform:none}}
+.sem-efeitos :is(.coroa,.postal,.despedida section,.despedida .veludo){animation:none}
+.sem-efeitos .fogos{display:none}
+#acoes [data-cmd=emergencia]{background:#a7182c;color:white;border:1px solid #f2978d;grid-column:1/-1}
+#proxima{color:#ffdf98;margin:.5em 0}

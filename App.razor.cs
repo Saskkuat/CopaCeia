@@ -91,7 +91,7 @@ public partial class App : IDisposable
                 res.EnsureSuccessStatusCode();
                 var dados=await res.Content.ReadFromJsonAsync<Prazo>();
                 if(!ReferenceEquals(e,atual) || busy)continue;
-                if(dados==null){Exit();msg="Acesso vencido. Peça o link da edição atual.";StateHasChanged();continue;}
+                if(dados==null){await Exit();msg="Acesso vencido. Peça o link da edição atual.";StateHasChanged();continue;}
                 e=atual with {Fim=dados.Fim,Aberto=dados.Aberto};
                 Sincronizar(res.Headers.Date);
                 if(!dados.Aberto){msg="Votação encerrada. Só contam os votos salvos.";StateHasChanged();}
@@ -104,6 +104,7 @@ public partial class App : IDisposable
     string categoriaTexto="",texto="";
     void EscolherTexto(ChangeEventArgs args){
         categoriaTexto=args.Value?.ToString()??"";
+        frase=Frase(categoriaTexto,e);
         texto=Descricao(categoriaTexto,e);
         msg="";
     }
@@ -130,6 +131,7 @@ public partial class App : IDisposable
         pendente=faixa;avisoSom="";execucao++;
     }
     async Task Abrir(){
+        try{await JS.InvokeVoidAsync("noite.acordar",true);}catch(JSException){}
         abriu=true;
         if(Slides[stage].Title==Elenco)PrepararSom("trompetes");
         else await Efeito("abertura");
@@ -171,7 +173,8 @@ public partial class App : IDisposable
     async Task SairPalco(){
         LimparCena();await Parar();await Efeito("silencio");
         try{if(chaveTela=="")await JS.InvokeVoidAsync("gala.sair");}catch(JSException){}
-        stage=-1;busy=false;
+        stage=-1;busy=false;intervalo=fimShow=false;pagina=-1;Cartoes.Clear();
+        try{await JS.InvokeVoidAsync("noite.acordar",chaveTela!="");}catch(JSException){}
     }
     async Task Pular(){await Parar();await Ouro();}
     async Task Tocar(string faixa,int id){
@@ -273,6 +276,13 @@ public partial class App : IDisposable
             pendente="";
             _=Tocar(faixa,execucao);
         }
+        if(stage>=0 && !simulacao && ReferenceEquals(palco,e) && !Demo){
+            var ponto=new Ponto(stage,rapido,abriu);
+            if(ultimoPonto!=ponto.ToString()){
+                ultimoPonto=ponto.ToString();
+                try{await JS.InvokeVoidAsync("noite.marcar",palco!.Ano,ponto);}catch(JSException){}
+            }
+        }
         if(!firstRender)return;
         try {
             var op=await JS.InvokeAsync<string?>("localStorage.getItem","ceia.retratos");
@@ -342,10 +352,13 @@ public partial class App : IDisposable
             await Gerir("foto",nome,null,imagem);
         }catch(JSException){msg="Escolha um JPEG, PNG ou WebP de até 15 MB.";}
     }
-    async Task Rever(long id)
+    async Task Rever(long id,bool album=false)
     {
         busy=true;
-        try{Start(await AdminRpc("rever_ceia",JsonContent.Create(new {token=token.Trim(),edicao=id})));}
+        try{
+            var dados=await AdminRpc("rever_ceia",JsonContent.Create(new {token=token.Trim(),edicao=id}));
+            if(album)await AbrirAlbum(dados);else Start(dados);
+        }
         catch{msg="Não foi possível abrir esta edição.";}
         finally{busy=false;}
     }

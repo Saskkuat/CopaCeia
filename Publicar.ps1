@@ -124,7 +124,7 @@ if ($novo) {
     if (Test-Path "$folder/eleitores.csv") { throw 'CSV existente sem SQL. Preserve os tokens e revise a pasta privada.' }
     New-Setup $folder
 }
-if ($versao -lt 9) {
+if ($versao -lt 10) {
     Start-Process "https://supabase.com/dashboard/project/$ref/sql/new"
     if ($versao -ge 3) {
         $sql = "begin;`n" + (Get-Content setup.sql -Raw -Encoding UTF8) + "`ncommit;"
@@ -136,10 +136,23 @@ if ($versao -lt 9) {
     Write-Host 'SQL copiado. Cole com Ctrl+V no SQL Editor do projeto, clique Run e aguarde Success antes de voltar aqui.'
     do {
         if ((Read-Host 'Enter para testar a conexao ou S para sair') -eq 's') { return }
-    } until ((Get-CopaVersion) -ge 9)
+    } until ((Get-CopaVersion) -ge 10)
 }
 Write-Host "Banco validado. Guarde em privado: $folder/eleitores.csv"
 [IO.File]::WriteAllText("$PSScriptRoot/wwwroot/appsettings.json",(@{Url=$url;Key=$key}|ConvertTo-Json),$utf8)
+$efeitos = @{
+    risadas = 'music-3.5s-ba95a1b09fd0.wav'
+    suspense = 'music-3.5s-83eb9568695c.wav'
+    grilos = 'music-3.5s-14661dd81e30.wav'
+}
+foreach ($nome in $efeitos.Keys) {
+    $arquivo = Join-Path "$HOME/Downloads" $efeitos[$nome]
+    $destino = "wwwroot/audio/$nome.wav"
+    if ((Test-Path -LiteralPath $arquivo) -and (Get-Item -LiteralPath $arquivo).Length -eq 672044) {
+        Copy-Item -LiteralPath $arquivo -Destination $destino
+        Invoke-Checked git @('add','--',$destino)
+    } elseif (!(Test-Path $destino)) { Write-Warning "Efeito opcional ausente: $nome" }
+}
 Invoke-Checked git @('add','--','wwwroot/appsettings.json')
 if (git diff --cached --name-only) { Invoke-Checked git @('commit','-m','Configura conexao publica do Supabase') }
 if (!$info.has_pages) {

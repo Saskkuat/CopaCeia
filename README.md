@@ -10,7 +10,25 @@ Execute no Windows a partir da pasta do projeto.
 powershell -ExecutionPolicy Bypass -File .\Publicar.ps1
 ```
 
-Mantenha o projeto atual. Se a versão do banco for anterior a 9, cole o SQL copiado pelo script em uma nova consulta no Supabase e clique em Run. Após Success, volte ao terminal e pressione Enter. Não execute o antigo instalar.sql.
+Mantenha o projeto atual. Se a versão do banco for anterior a 10, cole o SQL copiado pelo script em uma nova consulta no Supabase e clique em Run. Após Success, volte ao terminal e pressione Enter. Não execute o antigo instalar.sql.
+
+## Roteiro de 2026
+
+1. Durante a noite, abra **Memórias da Ceia** com o token mestre no celular. Escreva uma legenda opcional antes de escolher o arquivo. A seleção envia uma foto por vez. Aceita até 24 imagens JPG, PNG ou WebP de até 15 MB cada. O navegador reduz o tamanho sem recortar o enquadramento. Guarde os originais. Peça autorização às pessoas retratadas. A cédula não recebe o álbum. Excluir do álbum atual mantém as cópias e edições já arquivadas.
+2. Edite a mensagem de despedida no álbum e as piadas em **Descrições e frases engraçadas**. Cada categoria sorteia uma das duas frases sugeridas ao entrar em cena pela primeira vez. Uma frase salva pelo mestre substitui o sorteio. A Lenda tem uma frase própria.
+3. No notebook, faça o **Teste técnico** e confira o som da TV. O teste toca aplausos, verifica a conexão com o banco, decodifica imagens e áudios e tenta manter a tela ativa. Confira também a suspensão do sistema e mantenha o notebook na tomada.
+4. Após o prazo, atualize o painel e escolha **Preparar cópia offline**. Use o navegador normal em um notebook particular. Repita se mudar o álbum, o placar ou as configurações. A cópia local é protegida pelo token mestre, exclui as cédulas e os convites e inclui os MP3 do site. Substituições temporárias e vídeos externos ficam fora. Não compartilhe o navegador. Uma cópia já baixada continua acessível se o prazo for reaberto. Apague-a no painel se necessário.
+5. Teste a recuperação antes de projetar a tela. Desconecte a rede, reabra o mesmo endereço no mesmo perfil, digite o mestre e escolha **Retomar apresentação**. A cena reaparece antes da revelação, para evitar spoilers. O ensaio não muda o ponto de retomada. Sem rede use os botões do notebook. O controle pelo celular exige conexão. Limpar dados do navegador ou perder o armazenamento local remove a cópia.
+6. Ao reconectar, faça o pareamento abaixo. O celular mostra conexão, tempo total desde o início (inclui intervalos), próxima cena e efeitos. O intervalo interrompe a trilha e volta à cena atual. Voltar uma cena reinicia a revelação. Cortar todo o som também cancela o rufar sem entregar o vencedor. Os comandos dependem da latência da rede.
+7. A Lenda ganha coroa e fogos dourados, inclusive em empate. Nos créditos, escolha **Memórias da Ceia** para percorrer fotos, homenagens, vencedores e montagens oficiais. Avance manualmente até a mensagem da família e o fechamento das cortinas. Também é possível fechar diretamente nos créditos. O histórico permite rever as memórias de edições anteriores.
+
+O banco cria uma cópia de encerramento por edição e prazo. Com pg_cron habilitado e permissão de agendamento, verifica a cada minuto. Caso contrário, grava no primeiro acesso à votação ou ao painel após o prazo. Verifique em **Backup, restauração e nova edição**. Se adicionar fotos depois, faça outra cópia manual. O álbum da nova edição começa vazio.
+
+## Ideias de cerimônia reservadas para edições futuras
+
+- **Suspense surpresa** permitiria ao apresentador prolongar os tambores até decidir revelar o prêmio.
+- **Estatísticas da noite** apresentariam curiosidades antes da Lenda, sem entregar o resultado.
+- **Conquistas especiais** premiariam a vitória mais apertada, o maior número de categorias com votos e a maior coleção de troféus.
 
 ## Antes da festa
 

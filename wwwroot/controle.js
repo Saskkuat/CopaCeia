@@ -1,6 +1,17 @@
 "use strict";
 const el=id=>document.getElementById(id);
 let config,chave="",estado={},ultimo="",timer,ocupado=false,versao=0;
+let lock;
+async function acordar(){
+ if(!chave||document.hidden)return;
+ if(!lock||lock.released)try{lock=await navigator.wakeLock.request("screen")}catch{}
+}
+document.addEventListener("visibilitychange",acordar);
+function relogio(){
+ const t=Math.max(0,Math.floor((Date.now()-estado.inicio)/1000));
+ el("cronometro").textContent=estado.inicio?"Tempo total · "+[Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(v=>String(v).padStart(2,"0")).join(":"):"";
+}
+setInterval(relogio,1000);
 function aviso(v){el("estado").textContent=v}
 async function rpc(acao,credencial,dados){
  const ctrl=new AbortController(),t=setTimeout(()=>ctrl.abort(),8000);
@@ -20,11 +31,13 @@ function mostrar(r){
  el("selo").textContent=[estado.selo,estado.indice?estado.indice+" / "+estado.total:""].filter(Boolean).join(" · ");
  el("titulo").textContent=estado.titulo||"Conectando…";
  el("info").textContent=estado.tempo!=null?"Discurso · "+estado.tempo+" s":estado.comandos?.play?"Volume · "+estado.volume+"%":"";
+ relogio();
+ el("proxima").textContent=estado.proxima?"A seguir · "+estado.proxima:"";
  const comandos=estado.comandos||{};
  const id=JSON.stringify(comandos);
  if(ultimo!==id){
   ultimo=id;el("acoes").replaceChildren();
-  for(const cmd of ["oficial","ensaio","abrir","avancar","revelar","pular","discurso","fim","aplaudir","creditos","repetir","play","pausa","stop","menos","mais","silencio","sair"]){
+  for(const cmd of ["oficial","ensaio","abrir","avancar","revelar","pular","discurso","fim","aplaudir","memorias","fechar","voltar","intervalo","emergencia","aplausos","risadas","suspense","grilos","creditos","repetir","play","pausa","stop","menos","mais","silencio","sair"]){
    const titulo=comandos[cmd];
    if(!titulo)continue;
    const b=document.createElement("button");
@@ -33,11 +46,12 @@ function mostrar(r){
  }
  for(const b of document.querySelectorAll("[data-cmd]")){
   const cmd=b.dataset.cmd;
-  b.disabled=!ativo||!comandos[cmd];
+  b.disabled=!(ativo || (r.online && cmd==="emergencia"))||!comandos[cmd];
   if(cmd==="podio"||cmd==="rapido")b.setAttribute("aria-pressed",String(cmd===(estado.rapido?"rapido":"podio")));
  }
 }
 function sair(){
+ lock?.release();lock=null;
  versao++;clearTimeout(timer);chave="";estado={};ultimo="";ocupado=false;
  el("par").hidden=false;el("controle").hidden=true;el("mestre").value="";
 }
@@ -58,6 +72,7 @@ async function atualizar(cmd){
  }catch(err){
   if(atual!==versao)return;
   if(err.message==="400"){sair();aviso("Sessão encerrada. Conecte novamente.");return}
+  document.querySelectorAll("[data-cmd]").forEach(b=>b.disabled=true);
   aviso("Sem confirmação. Reconectando…");
  }finally{
   if(atual===versao){ocupado=false;timer=setTimeout(()=>atualizar(),cmd?350:950)}
@@ -73,7 +88,7 @@ el("par").onsubmit=async ev=>{
  ev.preventDefault();el("conectar").disabled=true;
  try{
   const r=await rpc("parear",el("mestre").value.trim(),{codigo:el("codigo").value.toUpperCase()});
-  chave=r.chave;el("mestre").value="";el("par").hidden=true;el("controle").hidden=false;
+  chave=r.chave;acordar();el("mestre").value="";el("par").hidden=true;el("controle").hidden=false;
   await atualizar();
  }catch{aviso("Confira o código, o token mestre e a conexão da TV.")}
  finally{el("conectar").disabled=false}

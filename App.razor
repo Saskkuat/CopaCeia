@@ -20,6 +20,10 @@
  <form @onsubmit="()=>Enviar(false)" @onsubmit:preventDefault>
  <label>Seu token de acesso<input type="password" required @bind="token" @bind:event="oninput" /></label>
  <button disabled="@busy">Entrar na ceia →</button></form>
+ <details><summary>Retomar no notebook</summary>
+ <p>Digite o token mestre acima para abrir a cópia offline da última edição salva.</p>
+ <button disabled="@busy" @onclick="Retomar">Retomar apresentação</button>
+ </details>
  <a class="controle-link" href="controle.html">📱 Controle da TV</a>
  }
  </section>
@@ -31,6 +35,29 @@ else if (stage>=0)
  var top=palco!.Placar.Where(x=>x.Categoria==slide.Title).OrderByDescending(x=>x.Total).ToArray();
  var nomes=slide.Names ?? top.TakeWhile(x=>x.Total==top[0].Total).Select(x=>x.Nome).ToArray();
  <button class="tela" title="Alternar tela cheia" aria-label="Alternar tela cheia" @onclick="Tela">⛶</button>
+ @if(intervalo || fimShow || pagina>=0){
+ <div class="lembrancas @(fimShow?"despedida":"")">
+ @if(intervalo){
+ <h1>🎄 Intervalo</h1><p>Já voltamos. Guardem um pedaço de pavê!</p>
+ <button @onclick="Intervalo">Continuar cerimônia</button>
+ }else if(fimShow){
+ <div class="veludo esquerda"></div><div class="veludo direita"></div>
+ <section><small>✦　Copa da Ceia · @palco.Ano　✦</small><h1>Feliz Natal!</h1>
+ <p>Nos vemos na Copa da Ceia @(palco.Ano+1)!</p>
+ <button class="back" @onclick="VoltarCena">Voltar</button>
+ <button class="back" @onclick="SairPalco">Sair</button></section>
+ }else{
+ var cartao=Cartoes[pagina];
+ <div @key="pagina" class="postal">
+ <small>@Selo · Memórias da Ceia @palco.Ano · @(pagina+1) / @Cartoes.Count</small>
+ <h2>@cartao.Titulo</h2>
+ @if(cartao.Foto!=null){<a href="@cartao.Foto" download="Memoria-@(palco.Ano)-@(pagina+1).jpg"><img src="@cartao.Foto" alt="@cartao.Titulo"/></a>}
+ <strong>@cartao.Texto</strong></div>
+ <div><button class="back" @onclick="VoltarCena">← Voltar</button>
+ <button @onclick="Memorias">@(pagina+1<Cartoes.Count?"Próxima memória →":"Fechar cortinas")</button></div>
+ }
+ </div>
+ }else{
  @if(stage==0){
  <div class="cortinas @(abriu ? "abertas" : "")">
  <div class="veludo esquerda" aria-hidden="true"></div>
@@ -64,6 +91,10 @@ else if (stage>=0)
  <p>🏆 Troféu itinerante de @anterior.Ano · @string.Join(" e ",anterior.Nomes!)</p>
  }
  @if(slide.Names==null){<p class="pista">@Descricao(slide.Title,palco)</p>}
+ @if(slide.Names==null && !reveal){<p class="piada">“@Piada(slide.Title,palco)”</p>}
+ @if(slide.Title==Final && reveal && lugares.Length>0){
+ <div class="fogos" aria-hidden="true"><i></i><i></i><i></i></div>
+ }
  @if(lugares.Length>0){
  <div class="podio">
  @foreach(var lugar in lugares.OrderBy(x=>x.Posicao==2?0:x.Posicao==1?1:2)){
@@ -73,6 +104,7 @@ else if (stage>=0)
  <div class="medalhistas">
  @foreach(var pessoaPremiada in lugar.Nomes){
  <div>
+ @if(slide.Title==Final && lugar.Posicao==1){<div class="coroa" aria-label="Coroa da Lenda">👑</div>}
  @if(palco.Fotos?.TryGetValue(pessoaPremiada,out var fotoPodio)==true){<img alt="" src="@fotoPodio" />}
  <strong>@pessoaPremiada</strong>
  </div>
@@ -87,6 +119,8 @@ else if (stage>=0)
  }
  @if(slide.Names!=null || reveal){
  @if(slide.Title==Festa){
+ <button @onclick="Memorias">Memórias da Ceia →</button>
+ <button class="light" @onclick="FecharShow">Fechar cortinas</button>
  var ganhos=Trofeus(palco);
  var maior=ganhos.Values.DefaultIfEmpty().Max();
  <div class="confetes" aria-hidden="true">
@@ -161,14 +195,45 @@ else if (stage>=0)
  }
  <div role="status">@recado</div>
  <button class="back" disabled="@(busy || destino>=0)" @onclick="SairPalco">Voltar ao painel</button>
+ @if(stage>0 && destino<0){<button class="back" @onclick="VoltarCena">← Voltar uma cena</button>}
+ @if(destino<0){<button class="back" @onclick="Intervalo">Intervalo</button>}
  </article>
  }
+ }
+}
+else if(offline){
+ <h2>Apresentação offline · @e.Ano</h2>
+ <button @onclick="Retomar">Retomar</button><button @onclick="()=>Start(e)">Recomeçar</button>
+ <button @onclick="()=>AbrirAlbum(e)">Memórias da Ceia</button>
+ <button @onclick="Exit">Sair</button>
 }
 else {
  @if(e.Admin && e.Aberto){<button class="back" disabled="@busy" @onclick="()=>Enviar(false)">Atualizar situação da votação</button>}
  <h2>@(e.Admin?"Painel da ceia":"Sua cédula")</h2>
  <p>@(e.Aberto?"Até":"Encerrada em") @e.Fim.ToOffset(TimeSpan.FromHours(-3)).ToString("dd/MM/yyyy HH:mm") · Brasília</p>
  @if(e.Admin && !Demo){
+ <details><summary>📸 Memórias da Ceia · @(e.Album?.Length??0) / 24</summary>
+ <p>Fotos da noite para a retrospectiva após os créditos. Envie uma de cada vez, até 15 MB.</p>
+ <p>@Mensagem(e)</p>
+ <label>Mensagem de despedida<textarea maxlength="240" @bind="mensagemAlbum" @bind:event="oninput"></textarea></label>
+ <button disabled="@(busy || string.IsNullOrWhiteSpace(mensagemAlbum))" @onclick='()=>Gerir("frase","Memórias da Ceia",null,mensagemAlbum)'>Salvar mensagem</button>
+ <label>Legenda opcional<input maxlength="80" @bind="legenda" @bind:event="oninput"/></label>
+ <label>Adicionar ao álbum<input id="lembranca" type="file" accept="image/jpeg,image/png,image/webp" disabled="@(busy || e.Album?.Length>=24)" @onchange="IncluirFoto"/></label>
+ <p role="status">@msg</p>
+ @foreach(var item in e.Album??[]){
+ <div class="miniatura"><img src="@item.Foto" alt=""/>@item.Legenda<button class="back" disabled="@busy" @onclick="()=>RemoverFoto(item.Id)">Remover</button></div>
+ }
+ @if(!e.Aberto && e.Show){<button @onclick="()=>AbrirAlbum(e)">Ver Memórias da Ceia</button>}
+ </details>
+ <details><summary>Teste técnico e modo offline</summary>
+ <p>Teste a rede e os arquivos no notebook. O teste toca os aplausos. Use os MP3 padrão para apresentar sem internet.</p>
+ <button disabled="@busy" @onclick="Testar">Testar agora</button>
+ @if(!e.Aberto && e.Show){
+ <p>Após enviar as últimas fotos, salve os resultados neste navegador particular. Para retomar, use o token mestre na página inicial.</p>
+ <button disabled="@busy" @onclick="PrepararOffline">Preparar cópia offline</button>
+ <button class="back" @onclick="ApagarCopia">Apagar cópia local</button>
+ }
+ <p role="status">@teste</p></details>
  <details open="@(chaveTela!="")"><summary>Controle pelo celular</summary>
  @if(chaveTela==""){
  <p>Conecte o notebook à TV, ative o controle e toque em ⛶ para usar a tela cheia.</p>
@@ -253,12 +318,15 @@ else {
  <p role="status">@msg</p>
  }
  </details>
- <details><summary>Descrições das categorias</summary>
+ <details><summary>Descrições e frases engraçadas</summary>
  <label>Categoria<select value="@categoriaTexto" @onchange="EscolherTexto" disabled="@busy">
  <option value="">Escolha uma categoria</option>
  @foreach(var cat in Ordenar(e).Append(Final)){<option value="@cat">@Titulo(cat)</option>}
  </select></label>
  @if(categoriaTexto!=""){
+ <label>Frase antes da revelação<textarea rows="3" maxlength="240" @bind="frase" @bind:event="oninput"></textarea></label>
+ <button disabled="@(busy || string.IsNullOrWhiteSpace(frase))" @onclick="()=>SalvarFrase(false)">Salvar frase</button>
+ <button class="back" disabled="@busy" @onclick="()=>SalvarFrase(true)">Restaurar frase original</button>
  <label>Descrição<textarea maxlength="280" rows="3" @bind="texto" @bind:event="oninput"></textarea></label>
  <button disabled="@(busy || string.IsNullOrWhiteSpace(texto))" @onclick="()=>SalvarTexto(false)">Salvar descrição</button>
  <button class="back" disabled="@busy" @onclick="()=>SalvarTexto(true)">Restaurar padrão</button>
@@ -308,6 +376,7 @@ else {
  <p>Após o encerramento, abra ou atualize o painel para arquivar o resultado e as fotos.</p>
  @foreach(var h in e.Historico??[]){
  <button disabled="@busy" @onclick="()=>Rever(h.Id)">Rever @h.Ano · @h.Criado.ToOffset(TimeSpan.FromHours(-3)).ToString("dd/MM/yyyy HH:mm")</button>
+ <button class="light" disabled="@busy" @onclick="()=>Rever(h.Id,true)">Memórias de @h.Ano</button>
  <button class="back" disabled="@busy" @onclick="()=>Baixar(h)">Baixar cópia da edição com fotos</button>
  }
  </details>
@@ -430,9 +499,11 @@ else {
  int stage=-1;
  Evento? e;
  record Linha(string Categoria,string Nome,int Total);
- record Evento(bool Admin,bool Aberto,bool Show,bool Mostrar,DateTimeOffset Fim,string[] Categorias,string[] Nomes,string[] Memoria,string[] Criancas,Dictionary<string,string> Votos,Linha[] Placar,int Ano=2026,Eleitor[]? Eleitores=null,Dictionary<string,string>? Fotos=null,Edicao[]? Historico=null,Dictionary<string,string>? Figurinhas=null,Dictionary<string,string>? Descricoes=null,Dictionary<string,string>? Trajes=null,Copia[]? Copias=null,Campeoes[]? Lendas=null,bool Votou=false);
+ record Evento(bool Admin,bool Aberto,bool Show,bool Mostrar,DateTimeOffset Fim,string[] Categorias,string[] Nomes,string[] Memoria,string[] Criancas,Dictionary<string,string> Votos,Linha[] Placar,int Ano=2026,Eleitor[]? Eleitores=null,Dictionary<string,string>? Fotos=null,Edicao[]? Historico=null,Dictionary<string,string>? Figurinhas=null,Dictionary<string,string>? Descricoes=null,Dictionary<string,string>? Trajes=null,Copia[]? Copias=null,Campeoes[]? Lendas=null,bool Votou=false,Dictionary<string,string>? Frases=null,Lembranca[]? Album=null);
  List<(string Title,string[]? Names)> Slides=new();
- void Exit(){DesligarControle();categoriaFotos=adminStatus="";escolhasTraje.Clear();palco=e=null;texto=categoriaTexto=premio=homenagem=crianca=pessoa=novo=token=msg="";copiado=null;Slides.Clear();saved=false;}
+ async Task Exit(){
+   try{await JS.InvokeVoidAsync("noite.acordar",false);}catch(JSException){}
+   offline=false;stage=-1;Cartoes.Clear();teste=legenda=frase=mensagemAlbum="";DesligarControle();categoriaFotos=adminStatus="";escolhasTraje.Clear();palco=e=null;texto=categoriaTexto=premio=homenagem=crianca=pessoa=novo=token=msg="";copiado=null;Slides.Clear();saved=false;}
  void Change(string cat,string? name){
    saved=false;msg="";
    if(string.IsNullOrEmpty(name)) e!.Votos.Remove(cat);
@@ -471,6 +542,9 @@ else {
    finally{busy=false;}
  }
  void Start(Evento dados,bool teste=false){
+   inicio=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+   piadasDaNoite.Clear();
+   pagina=-1;intervalo=fimShow=false;Cartoes.Clear();ultimoPonto="";
    simulacao=teste;
    palco=dados;
    Slides.Clear();
